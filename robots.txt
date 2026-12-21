@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://aioadaa.github.io/genrank-audit-lens/sitemap.xml
