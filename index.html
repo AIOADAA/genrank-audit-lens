@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GenRank AI Trust &amp; Bias Lens — 한국 AI 모델 편향·인용 집중도 분석기</title>
+  <meta name="description" content="GenRank.com API v2 실측 데이터를 바탕으로 한국어 AI 모델 8종이 브랜드를 얼마나 다르게 평가하는지(편차 지수)와 어떤 출처에 의존하는지(HHI 집중도)를 분석하는 오픈소스 웹 도구입니다.">
+  <meta name="robots" content="index,follow">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="GenRank AI Trust &amp; Bias Lens">
+  <meta property="og:description" content="AI 모델마다 추천이 왜 다를까? 편차 지수 · 인용 집중도(HHI) · 브랜드 1:1 비교 분석. 출처: GenRank.com">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "GenRank AI Trust & Bias Lens",
+    "applicationCategory": "AnalyticsApplication",
+    "operatingSystem": "Web",
+    "inLanguage": "ko",
+    "description": "GenRank.com API v2 기반 한국 AI 모델 편향도·인용 생태계 집중도(HHI) 분석 웹앱",
+    "isBasedOn": "https://www.genrank.com",
+    "author": { "@type": "Person", "name": "Dohyeon Kim (AIOADAA)" }
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true">GL</span>
+        <div>
+          <p class="eyebrow">OPEN AI AUDIT &amp; GEO INTELLIGENCE</p>
+          <h1>GenRank AI Trust &amp; Bias Lens</h1>
+        </div>
+      </div>
+      <div class="header-actions">
+        <a class="source-pill" href="https://www.genrank.com" target="_blank" rel="noopener">
+          <span class="dot"></span> 출처: GenRank.com
+        </a>
+        <a class="ghost-link" href="#method">분석 방식</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="section-tag">WEEKLY SNAPSHOT · <span id="hero-week">불러오는 중...</span></p>
+        <h2>같은 질문을 던져도,<br><em>AI마다 추천하는 브랜드는 다릅니다.</em></h2>
+        <p class="lead">
+          이 도구는 단순 순위표 복제가 아닙니다. <strong>GenRank.com API v2</strong>의 한국어 실측 데이터를 활용해
+          주요 AI 모델 간 <strong>의견 분열도(Divergence Index)</strong>와
+          <strong>인용 출처 집중도(HHI)</strong>를 계산해 숨겨진 편향과 신뢰 위험을 드러냅니다.
+        </p>
+      </div>
+      <div class="kpi-grid" id="hero-kpis">
+        <article class="kpi-card">
+          <span class="kpi-label">측정 AI 패널</span>
+          <strong class="kpi-value" id="kpi-models">-</strong>
+          <span class="kpi-sub">한국어 인덱스</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">전체 카테고리</span>
+          <strong class="kpi-value" id="kpi-cats">-</strong>
+          <span class="kpi-sub">실측 심층 분석 5종</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">인용 집중도 (HHI)</span>
+          <strong class="kpi-value" id="kpi-hhi">-</strong>
+          <span class="kpi-sub" id="kpi-hhi-label">-</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">최대 분열 카테고리</span>
+          <strong class="kpi-value kpi-sm" id="kpi-div-cat">-</strong>
+          <span class="kpi-sub" id="kpi-div-val">-</span>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel" id="controls-bar">
+      <div class="panel-head">
+        <div>
+          <p class="section-tag">01 · CATEGORY LENS</p>
+          <h3>분석 카테고리 선택</h3>
+        </div>
+        <p class="muted" id="cat-meta">-</p>
+      </div>
+      <div class="cat-tabs" id="cat-tabs" role="tablist" aria-label="분석 카테고리"></div>
+    </section>
+
+    <section class="panel" id="bias-matrix-section">
+      <div class="panel-head">
+        <div>
+          <p class="section-tag">02 · MODEL BIAS &amp; DIVERGENCE MATRIX</p>
+          <h3>AI 모델별 언급률 히트맵 &amp; 편차(Spread) 분석</h3>
+        </div>
+        <div class="sort-controls">
+          <button type="button" class="btn-chip active" data-sort="spread">편차 큰 순</button>
+          <button type="button" class="btn-chip" data-sort="rank">랭킹 순</button>
+          <button type="button" class="btn-chip" data-sort="mentions">언급량 순</button>
+        </div>
+      </div>
+
+      <div class="spotlight" id="bias-spotlight"></div>
+
+      <div class="table-scroll">
+        <table class="heatmap-table" id="matrix-table">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="table-note">
+        수치 = 각 AI 표면의 4주 측정 기간 내 <code>언급 수 / 시도 수 (%)</code>.
+        편차(Spread)는 모델 간 최대 언급률과 최소 언급률의 차이(pp)이며, 값이 클수록 특정 AI에 쏠린 브랜드입니다.
+        데이터 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a>
+      </p>
+    </section>
+
+    <section class="two-col" id="citation-section">
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="section-tag">03 · CITATION ECOSYSTEM &amp; HHI</p>
+            <h3>출처 집중도 &amp; 의존 리스크</h3>
+          </div>
+          <span class="badge" id="cat-hhi-badge">-</span>
+        </div>
+        <div class="hhi-meter">
+          <div class="hhi-track">
+            <div class="hhi-fill" id="hhi-fill"></div>
+            <span class="hhi-marker" style="left:15%" title="1500 분산/중간 경계">1,500</span>
+            <span class="hhi-marker" style="left:25%" title="2500 고집중 경계">2,500</span>
+          </div>
+          <div class="hhi-legend">
+            <span>0 · 분산 양호</span>
+            <span>1,500~2,500 · 중간 집중</span>
+            <span>2,500+ · 고집중</span>
+          </div>
+        </div>
+        <h4 class="subhead">출처 유형별 비중 (상위 카테고리)</h4>
+        <div class="bar-list" id="source-types-list"></div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="section-tag">TOP CITED DOMAINS</p>
+            <h3>AI가 가장 자주 인용한 도메인</h3>
+          </div>
+          <span class="muted" id="cit-week">-</span>
+        </div>
+        <div class="table-scroll compact">
+          <table class="data-table" id="domains-table">
+            <thead>
+              <tr>
+                <th>도메인</th>
+                <th>유형</th>
+                <th class="num">응답 수</th>
+                <th class="num">점유율</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel" id="duel-section">
+      <div class="panel-head">
+        <div>
+          <p class="section-tag">04 · HEAD-TO-HEAD BRAND DUEL</p>
+          <h3>브랜드 1:1 모델별 추천 비교</h3>
+        </div>
+        <div class="duel-selects">
+          <select id="duel-a" aria-label="브랜드 A 선택"></select>
+          <span class="vs">VS</span>
+          <select id="duel-b" aria-label="브랜드 B 선택"></select>
+        </div>
+      </div>
+      <div class="duel-grid" id="duel-bars"></div>
+    </section>
+
+    <section class="panel" id="crawler-section">
+      <div class="panel-head">
+        <div>
+          <p class="section-tag">05 · ENTITY SITE &amp; AI CRAWLER AUDIT</p>
+          <h3>대표 브랜드 웹·AI 크롤러 개방성 점검</h3>
+        </div>
+        <span class="muted"><code>/entities/{id}/overview</code> 실측</span>
+      </div>
+      <div class="entity-grid" id="entity-cards"></div>
+    </section>
+
+    <section class="panel method-panel" id="method">
+      <p class="section-tag">METHODOLOGY &amp; SECURITY</p>
+      <h3>분석 지표 및 보안 설계</h3>
+      <div class="method-grid">
+        <div>
+          <h4>1. Model Divergence Index (0–100)</h4>
+          <p>각 브랜드의 AI 표면별 언급률(%) 표준편차를 카테고리 전체 평균으로 산출해 0~100 척도로 환산합니다. 점수가 높을수록 같은 질문에서도 AI마다 답이 크게 갈립니다.</p>
+        </div>
+        <div>
+          <h4>2. Citation HHI (0–10,000)</h4>
+          <p>반독점 분석에 쓰는 허핀달-허쉬만 지수를 인용 도메인 점유율에 적용했습니다. <code>2,500</code> 이상이면 소수 플랫폼 변동만으로 브랜드 AI 추천이 흔들릴 수 있습니다.</p>
+        </div>
+        <div>
+          <h4>3. API 키 제로 노출 구조</h4>
+          <p>모든 <code>GenRank.com API v2</code> 호출은 서버/로컬 수집기(<code>scripts/fetch_snapshot.py</code>)에서만 수행하며, 브라우저에는 키 없는 정적 스냅샷(<code>data/snapshot.json</code>)만 제공합니다.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>데이터 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener"><strong>GenRank.com</strong></a> (API v2 · 주간 한국어 인덱스) · 스냅샷 생성: <span id="footer-ts">-</span></p>
+      <p>Built by <a href="https://aioadaa.github.io/" target="_blank" rel="noopener">Dohyeon Kim (AIOADAA)</a> · Chosun Univ. Dept. of Information Security</p>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
