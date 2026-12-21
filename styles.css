@@ -439,10 +439,10 @@ th { font-size: 0.72rem; color: var(--ink-muted); font-weight: 700; background: 
 .footer-inner p { margin: 0; }
 
 @media (max-width: 920px) {
-  .hero-split, .two-col, .method-grid { grid-template-columns: 1fr; }
-  .kpi-strip { grid-template-columns: 1fr 1fr; }
-  .doctor-controls, .quiz-opts { grid-template-columns: 1fr; }
-  .duel-row { grid-template-columns: 1fr; gap: 4px; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+  .hero-split, .two-col, .method-grid { grid-template-columns: minmax(0, 1fr); }
+  .kpi-strip { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .doctor-controls, .quiz-opts { grid-template-columns: minmax(0, 1fr); }
+  .duel-row { grid-template-columns: minmax(0, 1fr); gap: 4px; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
   .duel-side.left { justify-content: flex-start; }
   .duel-side.left .duel-track { justify-content: flex-start; }
   .duel-model { text-align: left; }
