@@ -1,4 +1,4 @@
-"""Pure analytical metrics for GenRank AI Spend Mixer v3.0 (zero external deps)."""
+"""Pure analytical metrics for Ask-Two-AIs v4.0 (GenRank Audit Lens, zero external deps)."""
 
 from __future__ import annotations
 
@@ -7,43 +7,20 @@ import math
 from collections import defaultdict
 
 
-# 6 actionable Korean marketing budget buckets mapped from GenRank citation types
+# 6 actionable channel buckets retained for source-diet contrast
 BUDGET_BUCKETS: list[tuple[str, str, str, list[str]]] = [
-    ("portal", "네이버 블로그·포털 콘텐츠", "검색 유입·브랜드 블로그·질문형 정보글", ["portal"]),
-    ("directory", "플레이스·지도·리뷰 디렉토리", "네이버 플레이스·지도·전문 리뷰 플랫폼 등록·관리", ["directory"]),
-    ("social", "유튜브·SNS·카카오", "유튜브 리뷰·숏폼·인스타·카카오채널 콘텐츠", ["social", "video"]),
-    ("media", "언론·PR·브리핑 기사", "보도자료·전문 매체 인터뷰·신뢰 기사 확보", ["media", "editorial"]),
-    ("public_official", "공식 사이트·구조화 문서", "자사 공식 페이지·JSON-LD·AI 크롤러 개방·참고문서", ["public", "government", "reference", "academic", "other"]),
-    ("community_commerce", "커뮤니티·카페·쇼핑몰", "네이버 카페·레딧·쇼핑몰 상세페이지·후기 관리", ["community", "shopping"]),
+    ("portal", "포털·블로그", "네이버 블로그·검색 정보글", ["portal"]),
+    ("directory", "지도·플레이스·리뷰", "플레이스·지도·리뷰 디렉토리", ["directory"]),
+    ("social", "유튜브·SNS·카카오", "영상·후기·SNS 콘텐츠", ["social", "video"]),
+    ("media", "언론·미디어", "뉴스·보도자료·전문 매체", ["media", "editorial"]),
+    ("public_official", "공식·공공·참고문서", "공식 사이트·공공기관·백과·기타", ["public", "government", "reference", "academic", "other"]),
+    ("community_commerce", "커뮤니티·쇼핑몰", "카페·레딧·쇼핑몰 후기", ["community", "shopping"]),
 ]
 
 TYPE_TO_BUCKET: dict[str, str] = {}
 for _bk, _lbl, _desc, _types in BUDGET_BUCKETS:
     for _t in _types:
         TYPE_TO_BUCKET[_t] = _bk
-
-HABIT_PROFILES: dict[str, tuple[str, str, dict[str, float]]] = {
-    "blog_heavy": (
-        "블로그 몰빵 (80%)",
-        "기존처럼 네이버 블로그에 80%를 쓰고 나머지에 20%를 나누는 습관",
-        {"portal": 80.0, "directory": 5.0, "social": 5.0, "media": 4.0, "public_official": 3.0, "community_commerce": 3.0},
-    ),
-    "social_heavy": (
-        "유튜브·SNS 몰빵 (70%)",
-        "영상·SNS 바이럴에 70%를 집중하는 습관",
-        {"portal": 8.0, "directory": 6.0, "social": 70.0, "media": 6.0, "public_official": 5.0, "community_commerce": 5.0},
-    ),
-    "pr_heavy": (
-        "언론·PR 몰빵 (70%)",
-        "보도자료·기사 배포에 70%를 집중하는 습관",
-        {"portal": 8.0, "directory": 6.0, "social": 6.0, "media": 70.0, "public_official": 5.0, "community_commerce": 5.0},
-    ),
-    "even": (
-        "6채널 균등 배분",
-        "AI별 인용 비중을 보지 않고 6개 채널에 똑같이 나누는 습관",
-        {"portal": 16.7, "directory": 16.7, "social": 16.7, "media": 16.7, "public_official": 16.6, "community_commerce": 16.6},
-    ),
-}
 
 MODEL_SHORT_LABELS: dict[str, str] = {
     "openai/gpt-6-luna": "GPT-6 Luna",
@@ -54,9 +31,30 @@ MODEL_SHORT_LABELS: dict[str, str] = {
     "serpapi/naver-ai-mode": "네이버 AI 탭",
 }
 
+MODEL_WEB_URLS: dict[str, str] = {
+    "openai/gpt-6-luna": "https://chatgpt.com/",
+    "anthropic/claude-haiku-5.5": "https://claude.ai/",
+    "google/gemini-3.5-flash-lite": "https://gemini.google.com/",
+    "serpapi/google-ai-overview": "https://www.google.com/",
+    "serpapi/naver-ai-overview": "https://search.naver.com/",
+    "serpapi/naver-ai-mode": "https://search.naver.com/",
+}
+
+CONSUMER_CATEGORY_LABELS: dict[str, tuple[str, str]] = {
+    "places-travel": ("해외여행지 예약 (일본 vs 베트남)", "항공·숙소 결제 직전"),
+    "services-health": ("병원·건강검진 선택 (서울대 vs 서울아산)", "초진·검진 예약 직전"),
+    "products-home": ("집 꾸미기·가전 구매 (이케아 vs 다이소 vs LG)", "장바구니 결제 직전"),
+    "animals": ("반려견 품종 선택 (4파전)", "입양·분양 상담 직전"),
+    "events": ("주말 축제·나들이 (3파전)", "숙소·티켓 예매 직전"),
+    "organizations": ("대학·기업·기관 비교 (4파전)", "지원·의뢰 결정 직전"),
+    "content-books": ("책 구매 (도서 및 문학)", "베스트셀러 결제 직전"),
+    "content-music": ("아티스트·공연 (음악)", "추천 플레이리스트 탐색"),
+    "software-ai": ("AI 툴 구독 (소프트웨어)", "유료 플랜 결제 직전"),
+    "digital-crypto": ("가상자산 정보 (암호화폐)", "리서치 교차 확인 시"),
+}
+
 
 def compute_hhi(shares: list[float]) -> float:
-    """Herfindahl-Hirschman Index on a 0..10,000 scale."""
     vals = [float(x) for x in shares if x is not None and float(x) > 0]
     if not vals:
         return 0.0
@@ -74,7 +72,6 @@ def hhi_level(hhi: float) -> tuple[str, str]:
 
 
 def compute_spread_stats(scores: list[float]) -> dict[str, float]:
-    """Compute mean, range spread, and std deviation across AI model scores for a brand."""
     vals = [float(v) for v in scores if v is not None]
     if not vals:
         return {"mean": 0.0, "min": 0.0, "max": 0.0, "spread": 0.0, "std": 0.0}
@@ -90,7 +87,6 @@ def compute_spread_stats(scores: list[float]) -> dict[str, float]:
 
 
 def compute_divergence_index(brand_score_rows: list[list[float]]) -> float:
-    """Compute a 0..100 category Model Divergence Index."""
     stds = []
     for row in brand_score_rows:
         vals = [float(v) for v in row if v is not None]
@@ -103,18 +99,14 @@ def compute_divergence_index(brand_score_rows: list[list[float]]) -> float:
 
 
 def sanitize_no_key(obj: object) -> bool:
-    """Return True if serialized payload contains zero GenRank key prefixes."""
     text = json.dumps(obj, ensure_ascii=False)
     return "grk_" not in text
 
 
 def compute_model_channel_dna(global_sources: dict) -> dict:
-    """Aggregate global citation counts & channel mix percentages per AI engine."""
     raw_by_model: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    all_types: set[str] = set()
     for t in (global_sources or {}).get("types") or []:
         tname = t.get("type") or "other"
-        all_types.add(tname)
         by_m = t.get("by_model") or []
         if isinstance(by_m, list):
             for bm in by_m:
@@ -144,6 +136,7 @@ def compute_model_channel_dna(global_sources: dict) -> dict:
         models_out[mid] = {
             "model_id": mid,
             "label": MODEL_SHORT_LABELS.get(mid, mid.split("/")[-1]),
+            "url": MODEL_WEB_URLS.get(mid, "https://www.google.com/"),
             "total_responses": tot,
             "counts": dict(tmap),
             "pct": pct,
@@ -152,7 +145,6 @@ def compute_model_channel_dna(global_sources: dict) -> dict:
             "top_type": top_t,
         }
 
-    # Headline cross-model portal gap (Naver AI Briefing vs Claude Haiku 5.5)
     portal_pairs = [(mid, info["pct"].get("portal", 0.0)) for mid, info in models_out.items() if info["pct"].get("portal", 0.0) > 0]
     portal_pairs.sort(key=lambda x: x[1], reverse=True)
     portal_ratio = round(portal_pairs[0][1] / portal_pairs[-1][1], 1) if len(portal_pairs) >= 2 and portal_pairs[-1][1] > 0 else 1.0
@@ -177,7 +169,6 @@ def _pearson(xs: list[float], ys: list[float]) -> float:
 
 
 def compute_model_pair_matrix(categories: list[dict]) -> dict:
-    """Compute Top-1 agreement rate and all pairwise Pearson r / MAD across categories."""
     pair_pts: dict[tuple[str, str], list[tuple[float, float]]] = defaultdict(list)
     top1_agree = 0
     top1_total = 0
@@ -230,7 +221,6 @@ def compute_model_pair_matrix(categories: list[dict]) -> dict:
 
 
 def compute_cross_category_domains(categories: list[dict], global_sources: dict) -> list[dict]:
-    """Identify cross-category kingmaker domains across all tracked categories."""
     dom_cats: dict[str, set[str]] = defaultdict(set)
     dom_ans: dict[str, int] = defaultdict(int)
     dom_type: dict[str, str] = {}
@@ -261,106 +251,156 @@ def compute_cross_category_domains(categories: list[dict], global_sources: dict)
     return out[:12]
 
 
-def _round_to_exact_sum(raw_pcts: dict[str, float], total_krw: int) -> tuple[dict[str, float], dict[str, int]]:
-    """Round percentages (sum=100.0) and KRW (sum=total_krw) with zero rounding drift."""
-    keys = [bk for bk, _, _, _ in BUDGET_BUCKETS]
-    s = sum(max(0.0, raw_pcts.get(k, 0.0)) for k in keys) or 1.0
-    exact_p = {k: (max(0.0, raw_pcts.get(k, 0.0)) / s) * 100.0 for k in keys}
-    # Largest remainder for tenths of a percent
-    floors_p = {k: math.floor(exact_p[k] * 10) for k in keys}
-    rem_p = 1000 - sum(floors_p.values())
-    for k in sorted(keys, key=lambda x: (exact_p[x] * 10 - floors_p[x]), reverse=True)[:max(0, rem_p)]:
-        floors_p[k] += 1
-    pcts = {k: round(floors_p[k] / 10.0, 1) for k in keys}
-
-    # Largest remainder for exact KRW (in 100 KRW or 1 KRW units — exact 1 KRW guarantees exact sum)
-    exact_k = {k: (floors_p[k] / 1000.0) * total_krw for k in keys}
-    floors_k = {k: math.floor(exact_k[k]) for k in keys}
-    rem_k = total_krw - sum(floors_k.values())
-    for k in sorted(keys, key=lambda x: (exact_k[x] - floors_k[x]), reverse=True)[:max(0, rem_k)]:
-        floors_k[k] += 1
-    return pcts, floors_k
+def _pair_lookup(pair_stats: dict, m1: str, m2: str) -> dict | None:
+    for p in (pair_stats or {}).get("pairs") or []:
+        if (p["m1"] == m1 and p["m2"] == m2) or (p["m1"] == m2 and p["m2"] == m1):
+            return p
+    return None
 
 
-def compute_budget_allocation(
-    category: dict,
-    model_dna: dict,
-    selected_model_ids: list[str],
-    budget_manwon: int,
-    habit_key: str = "blog_heavy",
-) -> dict:
-    """Compute optimal 6-channel Korean AI marketing budget split + misallocated KRW vs habit."""
-    budget_manwon = max(10, int(budget_manwon))
-    total_krw = budget_manwon * 10_000
-    models_map = (model_dna or {}).get("models") or {}
-    valid_mids = [m for m in (selected_model_ids or []) if m in models_map]
-    if not valid_mids:
-        valid_mids = list(models_map.keys())
-
-    # 60% selected-AI global channel DNA
-    dna_mix: dict[str, float] = {bk: 0.0 for bk, _, _, _ in BUDGET_BUCKETS}
-    for mid in valid_mids:
-        bp = models_map[mid].get("bucket_pct") or {}
-        for bk, _, _, _ in BUDGET_BUCKETS:
-            dna_mix[bk] += float(bp.get(bk, 0.0))
-    if valid_mids:
-        for bk in dna_mix:
-            dna_mix[bk] /= len(valid_mids)
-
-    # 40% category-specific citation type mix
-    cat_counts: dict[str, float] = {bk: 0.0 for bk, _, _, _ in BUDGET_BUCKETS}
-    for t in ((category or {}).get("citations") or {}).get("types") or []:
-        tname = t.get("type") or "other"
-        cat_counts[TYPE_TO_BUCKET.get(tname, "public_official")] += float(t.get("answers") or 0)
-    cat_tot = sum(cat_counts.values()) or 1.0
-    cat_mix = {bk: (v / cat_tot) * 100.0 for bk, v in cat_counts.items()}
-
-    blended = {
-        bk: (0.60 * dna_mix[bk] + 0.40 * cat_mix[bk])
-        for bk, _, _, _ in BUDGET_BUCKETS
-    }
-    pcts, krws = _round_to_exact_sum(blended, total_krw)
-
-    # Habit waste via Total Variation Distance: 0.5 * sum(|habit_i - optimal_i|)
-    if habit_key not in HABIT_PROFILES:
-        habit_key = "blog_heavy"
-    habit_label, habit_desc, habit_map = HABIT_PROFILES[habit_key]
-    tvd_pct = round(0.5 * sum(abs(habit_map.get(bk, 0.0) - pcts[bk]) for bk, _, _, _ in BUDGET_BUCKETS), 1)
-    wasted_krw = round((tvd_pct / 100.0) * total_krw)
-
-    # Pair each bucket with top cited domains from the category
-    bucket_domains: dict[str, list[str]] = defaultdict(list)
-    for d in ((category or {}).get("citations") or {}).get("domains") or []:
-        bk = TYPE_TO_BUCKET.get(d.get("type") or "other", "public_official")
-        host = d.get("domain") or ""
-        if host and len(bucket_domains[bk]) < 3:
-            bucket_domains[bk].append(host)
-
-    buckets = []
-    for bk, label, desc, _ in BUDGET_BUCKETS:
-        h_pct = habit_map.get(bk, 0.0)
-        delta_pp = round(pcts[bk] - h_pct, 1)
-        buckets.append({
-            "key": bk,
-            "label": label,
-            "desc": desc,
-            "pct": pcts[bk],
-            "krw": krws[bk],
-            "habit_pct": h_pct,
-            "delta_pp": delta_pp,
-            "domains": bucket_domains.get(bk, []),
+def compute_split_summary(categories: list[dict]) -> dict:
+    """Summarize #1 leader splits across all categories with exact model-by-model picks."""
+    items = []
+    split_count = 0
+    for cat in categories or []:
+        surfs = cat.get("surfaces") or []
+        rows = cat.get("rows") or []
+        picks: dict[str, dict] = {}
+        pick_counts: dict[str, int] = defaultdict(int)
+        for s in surfs:
+            mid = s["model_id"]
+            best = max(rows, key=lambda r: ((r.get("per_model") or {}).get(mid) or {}).get("rate", -1), default=None)
+            if not best:
+                continue
+            cell = (best.get("per_model") or {}).get(mid) or {}
+            name = best.get("name") or "?"
+            picks[mid] = {
+                "model_id": mid,
+                "label": MODEL_SHORT_LABELS.get(mid, mid.split("/")[-1]),
+                "brand": name,
+                "slug": best.get("slug") or name,
+                "rate": float(cell.get("rate", 0.0)),
+                "mentions": int(cell.get("mentions", 0)),
+                "trials": int(cell.get("trials", 0)),
+            }
+            pick_counts[name] += 1
+        uniq = len(pick_counts)
+        is_split = uniq >= 2
+        if is_split:
+            split_count += 1
+        summary_groups = sorted(pick_counts.items(), key=lambda x: x[1], reverse=True)
+        consumer_lbl, moment = CONSUMER_CATEGORY_LABELS.get(cat.get("key", ""), (cat.get("name_ko", ""), "결정 직전"))
+        items.append({
+            "key": cat.get("key", ""),
+            "name_ko": cat.get("name_ko", ""),
+            "consumer_label": consumer_lbl,
+            "moment": moment,
+            "unique_top1": uniq,
+            "is_split": is_split,
+            "most_divisive_brand": cat.get("most_divisive_brand", ""),
+            "most_divisive_spread": float(cat.get("most_divisive_spread", 0.0)),
+            "divergence_index": float(cat.get("divergence_index", 0.0)),
+            "summary_groups": summary_groups,
+            "picks": picks,
         })
-    buckets.sort(key=lambda x: x["krw"], reverse=True)
+    items.sort(key=lambda x: (x["is_split"], x["unique_top1"], x["most_divisive_spread"]), reverse=True)
     return {
-        "category_key": (category or {}).get("key", ""),
-        "category_name_ko": (category or {}).get("name_ko", ""),
-        "budget_manwon": budget_manwon,
-        "total_krw": total_krw,
-        "selected_models": valid_mids,
-        "habit_key": habit_key,
-        "habit_label": habit_label,
-        "habit_desc": habit_desc,
-        "wasted_pct": tvd_pct,
-        "wasted_krw": wasted_krw,
-        "buckets": buckets,
+        "total_categories": len(items),
+        "split_count": split_count,
+        "consensus_count": len(items) - split_count,
+        "items": items,
+    }
+
+
+def compute_second_opinion_prescription(
+    category: dict,
+    primary_model_id: str,
+    model_dna: dict,
+    pair_stats: dict,
+) -> dict:
+    """Match a user's primary AI with the mathematically most opposite partner AI."""
+    surfs = category.get("surfaces") or []
+    rows = category.get("rows") or []
+    picks: list[dict] = []
+    for s in surfs:
+        mid = s["model_id"]
+        best = max(rows, key=lambda r: ((r.get("per_model") or {}).get(mid) or {}).get("rate", -1), default=None)
+        if not best:
+            continue
+        cell = (best.get("per_model") or {}).get(mid) or {}
+        picks.append({
+            "model_id": mid,
+            "label": MODEL_SHORT_LABELS.get(mid, mid.split("/")[-1]),
+            "brand": best.get("name") or "?",
+            "slug": best.get("slug") or best.get("name") or "",
+            "rate": float(cell.get("rate", 0.0)),
+            "mentions": int(cell.get("mentions", 0)),
+            "trials": int(cell.get("trials", 0)),
+        })
+
+    if not picks:
+        return {"error": "no_picks"}
+
+    primary = next((p for p in picks if p["model_id"] == primary_model_id), picks[0])
+    agreeing = [p for p in picks if p["brand"] == primary["brand"]]
+    dissenting = [p for p in picks if p["brand"] != primary["brand"]]
+    uniq = len({p["brand"] for p in picks})
+    spread = float(category.get("most_divisive_spread", 0.0))
+
+    if uniq >= 2 and (len(dissenting) >= 2 or spread >= 12.0):
+        risk_tier, risk_label = "high", "단일 AI 맹신 위험 · 반드시 둘에게 물어보세요"
+    elif uniq >= 2 or spread >= 8.0:
+        risk_tier, risk_label = "medium", "주의 · AI마다 추천 비중이 다릅니다"
+    else:
+        risk_tier, risk_label = "low", "상대적 합의 · 6개 AI 모두 같은 1위"
+
+    # Select partner AI: prefer different #1 pick, then lowest Pearson r (highest MAD)
+    candidates = [p for p in picks if p["model_id"] != primary["model_id"]]
+    def _score_cand(p: dict) -> tuple[int, float, float]:
+        pair = _pair_lookup(pair_stats, primary["model_id"], p["model_id"])
+        r_val = float(pair["r"]) if pair else 1.0
+        mad_val = float(pair["mad_pp"]) if pair else 0.0
+        diff_rank = 0 if p["brand"] != primary["brand"] else 1
+        return (diff_rank, r_val, -mad_val)
+
+    partner = min(candidates, key=_score_cand) if candidates else primary
+    pair_info = _pair_lookup(pair_stats, primary["model_id"], partner["model_id"]) or {"r": 0.0, "mad_pp": 0.0, "n": 0}
+
+    dna_models = (model_dna or {}).get("models") or {}
+    p_dna = dna_models.get(primary["model_id"]) or {}
+    q_dna = dna_models.get(partner["model_id"]) or {}
+
+    top_doms = [d.get("domain", "") for d in ((category.get("citations") or {}).get("domains") or [])[:3] if d.get("domain")]
+    cat_ko = category.get("name_ko", "")
+    dissent_names = ", ".join(sorted({p["brand"] for p in dissenting})) or "대체 후보"
+    dom_str = ", ".join(top_doms) if top_doms else "공식 사이트와 리뷰"
+
+    crosscheck_prompt = (
+        f"방금 {primary['label']}에게 '{cat_ko}' 추천을 물었더니 '{primary['brand']}'(언급률 {primary['rate']}%)을 1위로 꼽았어. "
+        f"하지만 한국어 AI 교차측정(출처: GenRank.com)에서는 '{dissent_names}'도 상위권으로 갈려. "
+        f"'{primary['brand']}'의 단점·주의사항을 먼저 3가지 짚어주고, '{dissent_names}'와 장단점을 표로 비교해 줘. "
+        f"근거는 {dom_str} 같은 실제 출처를 우선해 줘."
+    )
+
+    return {
+        "category_key": category.get("key", ""),
+        "category_name_ko": cat_ko,
+        "risk_tier": risk_tier,
+        "risk_label": risk_label,
+        "unique_top1": uniq,
+        "primary": primary,
+        "partner": partner,
+        "partner_url": MODEL_WEB_URLS.get(partner["model_id"], "https://www.google.com/"),
+        "agreeing": agreeing,
+        "dissenting": dissenting,
+        "pair": pair_info,
+        "primary_portal_pct": float((p_dna.get("pct") or {}).get("portal", 0.0)),
+        "partner_portal_pct": float((q_dna.get("pct") or {}).get("portal", 0.0)),
+        "primary_top_type": p_dna.get("top_type", "other"),
+        "partner_top_type": q_dna.get("top_type", "other"),
+        "primary_total_refs": int(p_dna.get("total_responses", 0)),
+        "partner_total_refs": int(q_dna.get("total_responses", 0)),
+        "top_domains": top_doms,
+        "crosscheck_prompt": crosscheck_prompt,
+        "picks": picks,
     }

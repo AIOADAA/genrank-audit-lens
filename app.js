@@ -1,28 +1,42 @@
-/* GenRank AI Spend Mixer v3.0 — Zero-key client-side simulator & workflow engine */
+/* Ask-Two-AIs (둘에게 물어봐) v4.0 — Consumer Decision Safeguard */
 (function () {
   "use strict";
 
-  const BUCKETS = [
-    { key: "portal", label: "네이버 블로그·포털 콘텐츠", desc: "검색 유입·브랜드 블로그·질문형 정보글", types: ["portal"] },
-    { key: "directory", label: "플레이스·지도·리뷰 디렉토리", desc: "네이버 플레이스·지도·전문 리뷰 플랫폼 등록·관리", types: ["directory"] },
-    { key: "social", label: "유튜브·SNS·카카오", desc: "유튜브 리뷰·숏폼·인스타·카카오채널 콘텐츠", types: ["social", "video"] },
-    { key: "media", label: "언론·PR·브리핑 기사", desc: "보도자료·전문 매체 인터뷰·신뢰 기사 확보", types: ["media", "editorial"] },
-    { key: "public_official", label: "공식 사이트·구조화 문서", desc: "자사 공식 페이지·JSON-LD·AI 크롤러 개방·참고문서", types: ["public", "government", "reference", "academic", "other"] },
-    { key: "community_commerce", label: "커뮤니티·카페·쇼핑몰", desc: "네이버 카페·레딧·쇼핑몰 상세페이지·후기 관리", types: ["community", "shopping"] },
-  ];
-  const TYPE_TO_BUCKET = {};
-  BUCKETS.forEach((b) => b.types.forEach((t) => { TYPE_TO_BUCKET[t] = b.key; }));
-
-  const HABITS = {
-    blog_heavy: { label: "블로그 몰빵 (80%)", map: { portal: 80, directory: 5, social: 5, media: 4, public_official: 3, community_commerce: 3 } },
-    social_heavy: { label: "유튜브·SNS 몰빵 (70%)", map: { portal: 8, directory: 6, social: 70, media: 6, public_official: 5, community_commerce: 5 } },
-    pr_heavy: { label: "언론·PR 몰빵 (70%)", map: { portal: 8, directory: 6, social: 6, media: 70, public_official: 5, community_commerce: 5 } },
-    even: { label: "6채널 균등 배분", map: { portal: 16.7, directory: 16.7, social: 16.7, media: 16.7, public_official: 16.6, community_commerce: 16.6 } },
+  const MODEL_URLS = {
+    "openai/gpt-6-luna": "https://chatgpt.com/",
+    "anthropic/claude-haiku-5.5": "https://claude.ai/",
+    "google/gemini-3.5-flash-lite": "https://gemini.google.com/",
+    "serpapi/google-ai-overview": "https://www.google.com/",
+    "serpapi/naver-ai-overview": "https://search.naver.com/",
+    "serpapi/naver-ai-mode": "https://search.naver.com/",
   };
 
-  const STORAGE_KEY = "genrank_spend_mixer_saved_v3";
+  const MODEL_LABELS = {
+    "openai/gpt-6-luna": "GPT-6 Luna",
+    "anthropic/claude-haiku-5.5": "Claude Haiku 5.5",
+    "google/gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
+    "serpapi/google-ai-overview": "Google AI 개요",
+    "serpapi/naver-ai-overview": "네이버 AI 브리핑",
+    "serpapi/naver-ai-mode": "네이버 AI 탭",
+  };
+
+  const TYPE_KO = {
+    portal: "포털·블로그",
+    directory: "지도·디렉토리",
+    social: "유튜브·SNS",
+    media: "언론·미디어",
+    public: "공공·정부",
+    shopping: "쇼핑·이커머스",
+    community: "커뮤니티",
+    reference: "참고·백과",
+    other: "기타 웹문서",
+  };
+
+  const CHECK_KEY_PREFIX = "ask_two_ais_chk_v4_";
   let DATA = window.__GENRANK_SNAPSHOT__ || null;
-  let LAST_CALC = null;
+  let CURRENT_CAT = "places-travel";
+  let CURRENT_AI = "openai/gpt-6-luna";
+  let CURRENT_RX = null;
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -30,411 +44,345 @@
       { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
     ));
   }
-  function fmtKrw(n) { return Math.round(n).toLocaleString("ko-KR") + "원"; }
-  function fmtMan(n) { return Math.round(n / 10000).toLocaleString("ko-KR") + "만 원"; }
+  function catUrl(key) { return `https://www.genrank.com/ko-kr/c/${encodeURIComponent(key)}`; }
+  function brandUrl(slug) { return `https://www.genrank.com/ko-kr/e/${encodeURIComponent(slug)}`; }
 
-  function showToast(msg) {
+  function toast(msg) {
     const el = $("action-toast");
     if (!el) return;
     el.textContent = msg;
-    window.clearTimeout(showToast._t);
-    showToast._t = window.setTimeout(() => { el.textContent = ""; }, 2800);
+    window.clearTimeout(toast._t);
+    toast._t = window.setTimeout(() => { el.textContent = ""; }, 3000);
   }
 
-  function roundExact(rawMap, totalKrw) {
-    const keys = BUCKETS.map((b) => b.key);
-    const sum = keys.reduce((acc, k) => acc + Math.max(0, rawMap[k] || 0), 0) || 1;
-    const exactP = {};
-    const floorP = {};
-    keys.forEach((k) => {
-      exactP[k] = (Math.max(0, rawMap[k] || 0) / sum) * 100;
-      floorP[k] = Math.floor(exactP[k] * 10);
-    });
-    let remP = 1000 - keys.reduce((acc, k) => acc + floorP[k], 0);
-    keys.slice().sort((a, b) => (exactP[b] * 10 - floorP[b]) - (exactP[a] * 10 - floorP[a]))
-      .slice(0, Math.max(0, remP)).forEach((k) => { floorP[k] += 1; });
-
-    const pcts = {};
-    const exactK = {};
-    const floorK = {};
-    keys.forEach((k) => {
-      pcts[k] = floorP[k] / 10;
-      exactK[k] = (floorP[k] / 1000) * totalKrw;
-      floorK[k] = Math.floor(exactK[k]);
-    });
-    let remK = totalKrw - keys.reduce((acc, k) => acc + floorK[k], 0);
-    keys.slice().sort((a, b) => (exactK[b] - floorK[b]) - (exactK[a] - floorK[a]))
-      .slice(0, Math.max(0, remK)).forEach((k) => { floorK[k] += 1; });
-    return { pcts, krws: floorK };
+  function findPair(m1, m2) {
+    const pairs = (DATA && DATA.pair_stats && DATA.pair_stats.pairs) || [];
+    return pairs.find((p) => (p.m1 === m1 && p.m2 === m2) || (p.m1 === m2 && p.m2 === m1)) || { r: 0, mad_pp: 0, n: 0 };
   }
 
-  function computeAllocation(catKey, modelIds, budgetManwon, habitKey) {
+  function computeRx(catKey, primaryMid) {
     const cats = (DATA && DATA.categories) || [];
     const cat = cats.find((c) => c.key === catKey) || cats[0];
+    if (!cat) return null;
+    const rows = cat.rows || [];
+    const picks = (cat.surfaces || []).map((s) => {
+      const mid = s.model_id;
+      let best = null;
+      let bestRate = -1;
+      rows.forEach((r) => {
+        const cell = (r.per_model || {})[mid];
+        const rt = cell ? Number(cell.rate || 0) : -1;
+        if (rt > bestRate) { bestRate = rt; best = r; }
+      });
+      if (!best) return null;
+      const cell = (best.per_model || {})[mid] || {};
+      return {
+        model_id: mid,
+        label: MODEL_LABELS[mid] || s.name,
+        brand: best.name || "?",
+        slug: best.slug || best.name || "",
+        rate: Number(cell.rate || 0),
+        mentions: Number(cell.mentions || 0),
+        trials: Number(cell.trials || 0),
+      };
+    }).filter(Boolean);
+
+    const primary = picks.find((p) => p.model_id === primaryMid) || picks[0];
+    const agreeing = picks.filter((p) => p.brand === primary.brand);
+    const dissenting = picks.filter((p) => p.brand !== primary.brand);
+    const uniq = new Set(picks.map((p) => p.brand)).size;
+    const spread = Number(cat.most_divisive_spread || 0);
+
+    let tier = "low";
+    let riskLabel = "상대적 합의 · 6개 AI 모두 같은 1위";
+    if (uniq >= 2 && (dissenting.length >= 2 || spread >= 12)) {
+      tier = "high";
+      riskLabel = "단일 AI 맹신 위험 · 반드시 둘에게 물어보세요";
+    } else if (uniq >= 2 || spread >= 8) {
+      tier = "medium";
+      riskLabel = "주의 · AI마다 추천 비중이 다릅니다";
+    }
+
+    const cands = picks.filter((p) => p.model_id !== primary.model_id);
+    cands.sort((a, b) => {
+      const da = a.brand !== primary.brand ? 0 : 1;
+      const db = b.brand !== primary.brand ? 0 : 1;
+      if (da !== db) return da - db;
+      const pa = findPair(primary.model_id, a.model_id);
+      const pb = findPair(primary.model_id, b.model_id);
+      if (pa.r !== pb.r) return pa.r - pb.r;
+      return pb.mad_pp - pa.mad_pp;
+    });
+    const partner = cands[0] || primary;
+    const pair = findPair(primary.model_id, partner.model_id);
+
     const dnaModels = (DATA && DATA.model_dna && DATA.model_dna.models) || {};
-    const validMids = modelIds.filter((m) => dnaModels[m]);
-    const useMids = validMids.length ? validMids : Object.keys(dnaModels);
-    const totalKrw = Math.max(10, Number(budgetManwon) || 300) * 10000;
-    const habit = HABITS[habitKey] ? habitKey : "blog_heavy";
+    const pDna = dnaModels[primary.model_id] || {};
+    const qDna = dnaModels[partner.model_id] || {};
+    const topDoms = (((cat.citations || {}).domains) || []).slice(0, 3).map((d) => d.domain).filter(Boolean);
+    const dissentNames = Array.from(new Set(dissenting.map((d) => d.brand))).join(", ") || "대체 후보";
 
-    const dnaMix = {};
-    BUCKETS.forEach((b) => { dnaMix[b.key] = 0; });
-    useMids.forEach((mid) => {
-      const bp = dnaModels[mid].bucket_pct || {};
-      BUCKETS.forEach((b) => { dnaMix[b.key] += Number(bp[b.key] || 0); });
-    });
-    if (useMids.length) {
-      BUCKETS.forEach((b) => { dnaMix[b.key] /= useMids.length; });
-    }
+    const prompt =
+      `방금 ${primary.label}에게 '${cat.name_ko}' 추천을 물었더니 '${primary.brand}'(언급률 ${primary.rate}%)을 1위로 꼽았어. ` +
+      `하지만 한국어 AI 교차측정(출처: GenRank.com)에서는 '${dissentNames}'도 상위권으로 갈려. ` +
+      `'${primary.brand}'의 단점·주의사항을 먼저 3가지 짚어주고, '${dissentNames}'와 장단점을 표로 비교해 줘. ` +
+      `근거는 ${topDoms.join(", ") || "공식 사이트와 리뷰"} 같은 실제 출처를 우선해 줘.`;
 
-    const catCounts = {};
-    BUCKETS.forEach((b) => { catCounts[b.key] = 0; });
-    (((cat || {}).citations || {}).types || []).forEach((t) => {
-      const bk = TYPE_TO_BUCKET[t.type || "other"] || "public_official";
-      catCounts[bk] += Number(t.answers || 0);
-    });
-    const catTot = Object.values(catCounts).reduce((a, b) => a + b, 0) || 1;
-    const blended = {};
-    BUCKETS.forEach((b) => {
-      const catPct = (catCounts[b.key] / catTot) * 100;
-      blended[b.key] = 0.60 * dnaMix[b.key] + 0.40 * catPct;
-    });
-
-    const { pcts, krws } = roundExact(blended, totalKrw);
-    const hMap = HABITS[habit].map;
-    const tvd = 0.5 * BUCKETS.reduce((acc, b) => acc + Math.abs((hMap[b.key] || 0) - pcts[b.key]), 0);
-    const wastedPct = Math.round(tvd * 10) / 10;
-    const wastedKrw = Math.round((wastedPct / 100) * totalKrw);
-
-    const domMap = {};
-    (((cat || {}).citations || {}).domains || []).forEach((d) => {
-      const bk = TYPE_TO_BUCKET[d.type || "other"] || "public_official";
-      if (!domMap[bk]) domMap[bk] = [];
-      if (d.domain && domMap[bk].length < 3) domMap[bk].push(d.domain);
-    });
-
-    const rows = BUCKETS.map((b) => ({
-      key: b.key,
-      label: b.label,
-      desc: b.desc,
-      pct: pcts[b.key],
-      krw: krws[b.key],
-      habitPct: hMap[b.key] || 0,
-      deltaPp: Math.round((pcts[b.key] - (hMap[b.key] || 0)) * 10) / 10,
-      domains: domMap[b.key] || [],
-    })).sort((a, b) => b.krw - a.krw);
-
-    return {
-      cat,
-      catKey: cat ? cat.key : "",
-      catName: cat ? cat.name_ko : "",
-      budgetManwon: totalKrw / 10000,
-      totalKrw,
-      modelIds: useMids,
-      habitKey: habit,
-      habitLabel: HABITS[habit].label,
-      wastedPct,
-      wastedKrw,
-      rows,
-    };
+    return { cat, primary, partner, agreeing, dissenting, uniq, tier, riskLabel, pair, pDna, qDna, prompt, picks };
   }
 
-  function getSelectedModels() {
-    const boxes = Array.from(document.querySelectorAll("input[name='ai-model']"));
-    const checked = boxes.filter((b) => b.checked).map((b) => b.value);
-    return checked;
-  }
-
-  function renderSavedDiff(calc) {
-    const note = $("saved-diff-note");
-    if (!note) return;
+  function loadChecklist(catKey) {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) { note.hidden = true; return; }
-      const saved = JSON.parse(raw);
-      const dw = calc.wastedKrw - (saved.wastedKrw || 0);
-      const sign = dw > 0 ? "+" : (dw < 0 ? "-" : "");
-      note.hidden = false;
-      note.innerHTML =
-        `저장된 기준안(<strong>${esc(saved.week || "-")}</strong> · ${esc(saved.catName)} · ${fmtMan(saved.totalKrw)} · ${esc(saved.habitLabel)}) 대비 ` +
-        `낭비 추정액 차이: <strong>${dw === 0 ? "변동 없음" : sign + fmtKrw(Math.abs(dw))}</strong> ` +
-        `(${saved.wastedPct}% → ${calc.wastedPct}%)`;
+      return JSON.parse(localStorage.getItem(CHECK_KEY_PREFIX + catKey) || "{}");
     } catch (_e) {
-      note.hidden = true;
+      return {};
     }
   }
 
-  function renderCalc() {
-    if (!DATA || !$("calc-category")) return;
-    const catKey = $("calc-category").value;
-    const budgetManwon = Number($("calc-budget").value || 300);
-    const habitKey = $("calc-habit").value;
-    let selected = getSelectedModels();
-    const warn = $("model-empty-warn");
-    if (selected.length === 0) {
-      if (warn) warn.hidden = false;
-      return;
-    }
-    if (warn) warn.hidden = true;
+  function saveChecklist(catKey, state) {
+    try {
+      localStorage.setItem(CHECK_KEY_PREFIX + catKey, JSON.stringify(state));
+    } catch (_e) { /* storage disabled */ }
+  }
 
-    $("budget-display").textContent = Number(budgetManwon).toLocaleString("ko-KR") + "만 원";
-    document.querySelectorAll(".preset-btn").forEach((btn) => {
-      btn.classList.toggle("active", Number(btn.dataset.budget) === budgetManwon);
+  function renderChecklist(catKey) {
+    const state = loadChecklist(catKey);
+    document.querySelectorAll(".chk-step").forEach((box) => {
+      const k = box.dataset.step;
+      box.checked = Boolean(state[k]);
+      const lbl = box.closest(".chk-item");
+      if (lbl) lbl.classList.toggle("done", box.checked);
+    });
+  }
+
+  function renderRx() {
+    if (!DATA || !$("rx-category")) return;
+    const rx = computeRx(CURRENT_CAT, CURRENT_AI);
+    if (!rx) return;
+    CURRENT_RX = rx;
+
+    const week = ((DATA.latest_run || {}).week_start) || "2026-12-20";
+    $("rx-category").value = rx.cat.key;
+    document.querySelectorAll(".ai-pill").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.ai === rx.primary.model_id);
     });
 
-    const calc = computeAllocation(catKey, selected, budgetManwon, habitKey);
-    LAST_CALC = calc;
-
-    $("verdict-title").textContent = `${calc.catName} · 월 ${budgetManwon.toLocaleString("ko-KR")}만 원 AI 맞춤 배분`;
-    $("verdict-sub").textContent = `선택 AI ${calc.modelIds.length}종(60%) + 업종 실측 인용(40%) · 비교 기준: ${calc.habitLabel}`;
-    $("waste-krw").textContent = fmtKrw(calc.wastedKrw);
-    $("waste-sub").textContent = `월 예산의 ${calc.wastedPct}%가 현재 습관(${calc.habitLabel})과 어긋납니다`;
-
-    const bar = $("alloc-bar");
-    if (bar) {
-      bar.innerHTML = calc.rows.map((r) => (
-        `<div class="seg c-${esc(r.key)}" style="width:${r.pct}%" title="${esc(r.label)} ${r.pct}% (${fmtKrw(r.krw)})">` +
-        `${r.pct >= 12 ? `<span>${r.pct}%</span>` : ""}</div>`
-      )).join("");
+    const vBox = $("rx-verdict");
+    vBox.className = "verdict" + (rx.tier === "high" ? "" : ` ${rx.tier}`);
+    $("rx-risk-tag").textContent = `${rx.riskLabel} · ${week} 측정`;
+    const otherBrands = Array.from(new Set(rx.dissenting.map((d) => d.brand)));
+    if (rx.uniq >= 2) {
+      $("rx-headline").textContent = `${rx.primary.label}는 '${rx.primary.brand}', 다른 AI는 '${otherBrands.join(" · ")}'`;
+      $("rx-sub").innerHTML =
+        `6개 AI 중 <strong>${rx.agreeing.length}곳</strong>만 ${esc(rx.primary.brand)}를 1위로 꼽았습니다 (${rx.uniq}파전). ` +
+        `<a href="${esc(catUrl(rx.cat.key))}" target="_blank" rel="noopener">GenRank 원본 카테고리 ↗</a> · ` +
+        `<a href="categories/${esc(rx.cat.key)}/">업종 상세 표 →</a>`;
+    } else {
+      $("rx-headline").textContent = `6개 AI 모두 '${rx.primary.brand}'를 1위로 꼽았습니다`;
+      $("rx-sub").innerHTML =
+        `1위 추천은 일치하지만 개별 언급률 편차는 최대 <strong>${rx.cat.most_divisive_spread}pp</strong>입니다. ` +
+        `<a href="${esc(catUrl(rx.cat.key))}" target="_blank" rel="noopener">GenRank 원본 카테고리 ↗</a> · ` +
+        `<a href="categories/${esc(rx.cat.key)}/">업종 상세 표 →</a>`;
     }
 
-    const tbody = $("alloc-tbody");
-    if (tbody) {
-      const domHtml = (arr) => arr.length
-        ? `<span class="dom-hint">핵심 출처: ${arr.map(esc).join(" · ")}</span>`
-        : `<span class="dom-hint">업종 상위 인용 출처 연계</span>`;
-      tbody.innerHTML = calc.rows.map((r) => {
-        const dCls = r.deltaPp > 0.4 ? "delta-up" : (r.deltaPp < -0.4 ? "delta-down" : "");
-        const dStr = r.deltaPp > 0 ? `+${r.deltaPp}pp` : `${r.deltaPp}pp`;
-        return `<tr>` +
-          `<td><span class="swatch c-${esc(r.key)}"></span><strong>${esc(r.label)}</strong>${domHtml(r.domains)}</td>` +
-          `<td class="num">${r.pct.toFixed(1)}%</td>` +
-          `<td class="num"><strong>${fmtKrw(r.krw)}</strong></td>` +
-          `<td class="num ${dCls}">${dStr}</td>` +
-          `</tr>`;
-      }).join("") +
-      `<tr class="total-row"><td>합계 (정확히 일치)</td><td class="num">100.0%</td><td class="num">${fmtKrw(calc.totalKrw)}</td><td class="num">TVD ${calc.wastedPct}%</td></tr>`;
-    }
+    $("rx-pick-grid").innerHTML = rx.picks.map((p) => {
+      const cls = "pick-chip" + (p.model_id === rx.primary.model_id ? " is-primary" : "") + (p.model_id === rx.partner.model_id ? " is-partner" : "");
+      const role = p.model_id === rx.primary.model_id ? " [내 1차 AI]" : (p.model_id === rx.partner.model_id ? " [추천 2차 AI]" : "");
+      return `<div class="${cls}">` +
+        `<span class="pc-model">${esc(p.label)}${role}</span>` +
+        `<span class="pc-brand"><a href="${esc(brandUrl(p.slug))}" target="_blank" rel="noopener">${esc(p.brand)} ↗</a></span>` +
+        `<span class="pc-meta">${p.rate}% (${p.mentions}/${p.trials}회)</span>` +
+        `</div>`;
+    }).join("");
 
-    renderSavedDiff(calc);
+    const pPort = ((rx.pDna.pct || {}).portal || 0).toFixed(1);
+    const qPort = ((rx.qDna.pct || {}).portal || 0).toFixed(1);
+    const pTop = TYPE_KO[rx.pDna.top_type] || rx.pDna.top_type || "-";
+    const qTop = TYPE_KO[rx.qDna.top_type] || rx.qDna.top_type || "-";
+    $("rx-partner-title").textContent = `짝꿍 교차검증 AI: ${rx.partner.label}`;
+    $("rx-partner-stat").textContent = `상관계수 r=${Number(rx.pair.r || 0).toFixed(3)} · 평균 편차 ${rx.pair.mad_pp || 0}pp · n=${rx.pair.n || 0}`;
+    $("rx-partner-why").textContent =
+      `${rx.primary.label}(포털 의존 ${pPort}%, 최다 출처 ${pTop}, 표본 ${Number(rx.pDna.total_responses || 0).toLocaleString("ko-KR")}건)과 ` +
+      `${rx.partner.label}(포털 의존 ${qPort}%, 최다 출처 ${qTop}, 표본 ${Number(rx.qDna.total_responses || 0).toLocaleString("ko-KR")}건)의 시각 차이를 이용합니다.`;
+    $("rx-prompt-text").textContent = rx.prompt;
+    $("btn-open-partner").textContent = `${rx.partner.label}로 교차질문 열기 ↗`;
+    renderChecklist(rx.cat.key);
   }
 
-  function applyQueryParams() {
-    const sp = new URLSearchParams(window.location.search);
-    if (sp.get("cat") && $("calc-category")) {
-      const hasOpt = Array.from($("calc-category").options).some((o) => o.value === sp.get("cat"));
-      if (hasOpt) $("calc-category").value = sp.get("cat");
-    }
-    if (sp.get("budget") && $("calc-budget")) {
-      const v = Math.min(3000, Math.max(50, Number(sp.get("budget")) || 300));
-      $("calc-budget").value = String(v);
-    }
-    if (sp.get("habit") && $("calc-habit") && HABITS[sp.get("habit")]) {
-      $("calc-habit").value = sp.get("habit");
-    }
-    if (sp.get("models")) {
-      const list = sp.get("models").split(",").filter(Boolean);
-      const boxes = Array.from(document.querySelectorAll("input[name='ai-model']"));
-      const valid = list.filter((m) => boxes.some((b) => b.value === m));
-      if (valid.length) {
-        boxes.forEach((b) => { b.checked = valid.includes(b.value); });
-      }
-    }
-  }
-
-  function buildMarkdownBrief(calc) {
-    const week = ((DATA && DATA.latest_run) || {}).week_start || "-";
-    const lines = [
-      `# AI 마케팅 예산 배분 기획서 (${calc.catName})`,
-      ``,
-      `- **기준 주:** ${week} (출처: GenRank.com API v2)`,
-      `- **월 예산:** ${fmtKrw(calc.totalKrw)} (${calc.budgetManwon.toLocaleString("ko-KR")}만 원)`,
-      `- **비교 습관:** ${calc.habitLabel}`,
-      `- **낭비 추정액:** **${fmtKrw(calc.wastedKrw)} (${calc.wastedPct}%)**`,
-      `- **선택 AI 엔진:** ${calc.modelIds.join(", ")}`,
-      ``,
-      `| 채널 | 권장 비중 | 월 예산 | 기존 습관 대비 | 핵심 인용 출처 |`,
-      `| --- | ---: | ---: | ---: | --- |`,
-    ];
-    calc.rows.forEach((r) => {
-      const dStr = r.deltaPp > 0 ? `+${r.deltaPp}pp` : `${r.deltaPp}pp`;
-      lines.push(`| ${r.label} | ${r.pct.toFixed(1)}% | ${fmtKrw(r.krw)} | ${dStr} | ${r.domains.join(", ") || "-"} |`);
-    });
-    lines.push("", `출처: GenRank.com · 생성 도구: https://aioadaa.github.io/genrank-audit-lens/`);
-    return lines.join("\n");
-  }
-
-  function downloadFile(name, text, mime) {
-    const blob = new Blob([text], { type: mime });
+  function downloadIcs(rx) {
+    // Next Monday 12:30 KST (03:30 UTC) after GenRank weekly refresh
+    const now = new Date();
+    const day = now.getDay(); // 0=Sun..6=Sat
+    const daysAhead = ((8 - day) % 7) || 7;
+    const target = new Date(now.getTime() + daysAhead * 86400000);
+    const y = target.getUTCFullYear();
+    const m = String(target.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(target.getUTCDate()).padStart(2, "0");
+    const dtStart = `${y}${m}${d}T033000Z`;
+    const dtEnd = `${y}${m}${d}T034500Z`;
+    const stamp = now.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+    const shareUrl = `${window.location.origin}${window.location.pathname}?cat=${encodeURIComponent(rx.cat.key)}&ai=${encodeURIComponent(rx.primary.model_id)}`;
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Ask-Two-AIs//GenRank v4.0//KO",
+      "BEGIN:VEVENT",
+      `UID:ask-two-ais-${rx.cat.key}-${y}${m}${d}@aioadaa.github.io`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART:${dtStart}`,
+      `DTEND:${dtEnd}`,
+      `SUMMARY:[둘에게 물어봐] ${rx.cat.name_ko} AI 추천 순위 재확인`,
+      `DESCRIPTION:지난 확인: ${rx.primary.label}=${rx.primary.brand} / 교차확인: ${rx.partner.label}=${rx.partner.brand}\\n재확인 링크: ${shareUrl}\\n출처: ${catUrl(rx.cat.key)}`,
+      `URL:${shareUrl}`,
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = name;
+    a.download = `ask-two-ais-${rx.cat.key}-recheck.ics`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+    toast("다음 주 재검증 캘린더(.ics) 저장 완료");
   }
 
-  function bindActions() {
-    if ($("calc-category")) $("calc-category").addEventListener("change", renderCalc);
-    if ($("calc-budget")) $("calc-budget").addEventListener("input", renderCalc);
-    if ($("calc-habit")) $("calc-habit").addEventListener("change", renderCalc);
-    document.querySelectorAll("input[name='ai-model']").forEach((el) => el.addEventListener("change", renderCalc));
-    document.querySelectorAll(".preset-btn").forEach((btn) => {
+  function applyQueryParams() {
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("cat") && DATA && (DATA.categories || []).some((c) => c.key === sp.get("cat"))) {
+      CURRENT_CAT = sp.get("cat");
+    }
+    if (sp.get("ai") && MODEL_URLS[sp.get("ai")]) {
+      CURRENT_AI = sp.get("ai");
+    }
+  }
+
+  function bindEvents() {
+    if ($("rx-category")) {
+      $("rx-category").addEventListener("change", (e) => {
+        CURRENT_CAT = e.target.value;
+        renderRx();
+      });
+    }
+    document.querySelectorAll(".ai-pill").forEach((btn) => {
       btn.addEventListener("click", () => {
-        $("calc-budget").value = btn.dataset.budget;
-        renderCalc();
+        CURRENT_AI = btn.dataset.ai;
+        renderRx();
       });
     });
 
-    if ($("btn-dl-md")) $("btn-dl-md").addEventListener("click", () => {
-      if (!LAST_CALC) return;
-      downloadFile(`ai-spend-plan-${LAST_CALC.catKey}-${LAST_CALC.budgetManwon}m.md`, buildMarkdownBrief(LAST_CALC), "text/markdown;charset=utf-8");
-      showToast("기획서(.md) 저장 완료");
+    if ($("btn-open-partner")) {
+      $("btn-open-partner").addEventListener("click", () => {
+        if (!CURRENT_RX) return;
+        const text = CURRENT_RX.prompt;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        }
+        window.open(MODEL_URLS[CURRENT_RX.partner.model_id] || "https://www.google.com/", "_blank", "noopener");
+        toast("교차질문 복사 완료 · 정반대 AI 창 열림");
+      });
+    }
+    if ($("btn-copy-prompt")) {
+      $("btn-copy-prompt").addEventListener("click", () => {
+        if (!CURRENT_RX) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(CURRENT_RX.prompt).then(() => toast("교차질문 프롬프트 복사됨")).catch(() => toast("직접 선택해 복사하세요"));
+        }
+      });
+    }
+    if ($("btn-download-ics")) {
+      $("btn-download-ics").addEventListener("click", () => {
+        if (CURRENT_RX) downloadIcs(CURRENT_RX);
+      });
+    }
+    if ($("btn-share-decision")) {
+      $("btn-share-decision").addEventListener("click", async () => {
+        if (!CURRENT_RX) return;
+        const u = new URL(window.location.href);
+        u.searchParams.set("cat", CURRENT_RX.cat.key);
+        u.searchParams.set("ai", CURRENT_RX.primary.model_id);
+        const shareData = {
+          title: `둘에게 물어봐: ${CURRENT_RX.cat.name_ko}`,
+          text: `${CURRENT_RX.primary.label}는 '${CURRENT_RX.primary.brand}', ${CURRENT_RX.partner.label}는 '${CURRENT_RX.partner.brand}' 추천! (출처: GenRank.com)`,
+          url: u.toString(),
+        };
+        if (navigator.share) {
+          try { await navigator.share(shareData); toast("공유 완료"); return; } catch (_e) { /* cancelled */ }
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(u.toString()).then(() => toast("공유 링크 복사됨")).catch(() => toast("주소창 링크를 복사하세요"));
+        }
+      });
+    }
+
+    document.querySelectorAll(".chk-step").forEach((box) => {
+      box.addEventListener("change", () => {
+        if (!CURRENT_RX) return;
+        const st = loadChecklist(CURRENT_RX.cat.key);
+        st[box.dataset.step] = box.checked;
+        saveChecklist(CURRENT_RX.cat.key, st);
+        const lbl = box.closest(".chk-item");
+        if (lbl) lbl.classList.toggle("done", box.checked);
+      });
     });
-    if ($("btn-dl-csv")) $("btn-dl-csv").addEventListener("click", () => {
-      if (!LAST_CALC) return;
-      const rows = [["채널", "권장비중(%)", "월예산(KRW)", "기존습관대비(pp)", "핵심인용출처"]];
-      LAST_CALC.rows.forEach((r) => rows.push([r.label, r.pct.toFixed(1), r.krw, r.deltaPp, r.domains.join(" / ")]));
-      const csv = "\uFEFF" + rows.map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
-      downloadFile(`ai-spend-plan-${LAST_CALC.catKey}-${LAST_CALC.budgetManwon}m.csv`, csv, "text/csv;charset=utf-8");
-      showToast("예산표(.csv) 저장 완료");
-    });
-    if ($("btn-copy-link")) $("btn-copy-link").addEventListener("click", () => {
-      if (!LAST_CALC) return;
-      const u = new URL(window.location.href);
-      u.searchParams.set("cat", LAST_CALC.catKey);
-      u.searchParams.set("budget", String(LAST_CALC.budgetManwon));
-      u.searchParams.set("habit", LAST_CALC.habitKey);
-      u.searchParams.set("models", LAST_CALC.modelIds.join(","));
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(u.toString()).then(() => showToast("시뮬레이션 링크 복사됨")).catch(() => showToast(u.toString()));
-      } else {
-        showToast("주소창에서 링크를 복사하세요");
-      }
-    });
-    if ($("btn-save-plan")) $("btn-save-plan").addEventListener("click", () => {
-      if (!LAST_CALC) return;
-      const week = ((DATA && DATA.latest_run) || {}).week_start || "-";
-      const payload = {
-        week,
-        catKey: LAST_CALC.catKey,
-        catName: LAST_CALC.catName,
-        totalKrw: LAST_CALC.totalKrw,
-        habitLabel: LAST_CALC.habitLabel,
-        wastedPct: LAST_CALC.wastedPct,
-        wastedKrw: LAST_CALC.wastedKrw,
+
+    // Empty-search state on 10-category split table
+    const inp = $("split-search");
+    const empty = $("split-empty");
+    const reset = $("split-reset-btn");
+    if (inp) {
+      const filter = () => {
+        const q = inp.value.trim().toLowerCase();
+        const rows = Array.from(document.querySelectorAll("#split-tbody tr"));
+        let shown = 0;
+        rows.forEach((tr) => {
+          const hit = !q || (tr.dataset.search || "").toLowerCase().includes(q);
+          tr.hidden = !hit;
+          if (hit) shown += 1;
+        });
+        if (empty) empty.hidden = shown > 0;
+        if ($("split-count")) $("split-count").textContent = `${shown} / ${rows.length}개 분야`;
       };
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-        renderSavedDiff(LAST_CALC);
-        showToast("이번 주 기준안 저장 완료");
-      } catch (_e) {
-        showToast("브라우저 저장 공간이 비활성화되어 있습니다");
-      }
-    });
-  }
-
-  function bindDirectoryFilter() {
-    const input = $("dir-search");
-    const empty = $("dir-empty");
-    const reset = $("dir-reset-btn");
-    if (!input) return;
-    function applyFilter() {
-      const q = input.value.trim().toLowerCase();
-      const rows = Array.from(document.querySelectorAll("#dir-tbody tr"));
-      let visible = 0;
-      rows.forEach((tr) => {
-        const hit = !q || (tr.dataset.search || "").toLowerCase().includes(q);
-        tr.hidden = !hit;
-        if (hit) visible += 1;
-      });
-      if (empty) empty.hidden = visible > 0;
-      if ($("dir-count")) $("dir-count").textContent = `${visible} / ${rows.length}개 업종 표시`;
+      inp.addEventListener("input", filter);
+      if (reset) reset.addEventListener("click", () => { inp.value = ""; filter(); inp.focus(); });
     }
-    input.addEventListener("input", applyFilter);
-    if (reset) reset.addEventListener("click", () => { input.value = ""; applyFilter(); input.focus(); });
+
+    if ($("btn-retry-fetch")) $("btn-retry-fetch").addEventListener("click", () => refreshSnapshot(true));
+    if ($("btn-refresh-now")) $("btn-refresh-now").addEventListener("click", () => refreshSnapshot(true));
   }
 
-  function cleanDomainInput(val) {
-    let s = String(val || "").trim().toLowerCase();
-    s = s.replace(/^https?:\/\//, "").split("/")[0].replace(/\s+/g, "");
-    if (!s || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(s)) return "";
-    return s;
-  }
-
-  function bindRobotsTool() {
-    const inp = $("domain-input");
-    const out = $("robots-output");
-    const copyBtn = $("btn-copy-robots");
-    if (!inp || !out) return;
-    function update() {
-      const dom = cleanDomainInput(inp.value);
-      if (!dom) {
-        out.textContent = "위 입력칸에 실제 운영 도메인(예: 자사 홈페이지 주소)을 입력하거나\n오른쪽 실측 기업 버튼(snuh.org · lge.co.kr · ikea.com)을 누르면\n맞춤 robots.txt 권장 초안이 즉시 생성됩니다.";
-        if (copyBtn) copyBtn.disabled = true;
-        return;
-      }
-      if (copyBtn) copyBtn.disabled = false;
-      out.textContent = [
-        `# AI 검색·추천 크롤러 허용 권장안 (${dom})`,
-        `# 출처 참고: GenRank.com 19종 AI 크롤러 점검 기준`,
-        `User-agent: OAI-SearchBot`,
-        `Allow: /`,
-        `User-agent: GPTBot`,
-        `Allow: /`,
-        `User-agent: ClaudeBot`,
-        `Allow: /`,
-        `User-agent: PerplexityBot`,
-        `Allow: /`,
-        `User-agent: Google-Extended`,
-        `Allow: /`,
-        `Sitemap: https://${dom}/sitemap.xml`,
-      ].join("\n");
-    }
-    inp.addEventListener("input", update);
-    document.querySelectorAll(".sample-dom-btn").forEach((btn) => {
-      btn.addEventListener("click", () => { inp.value = btn.dataset.domain || ""; update(); });
-    });
-    if (copyBtn) copyBtn.addEventListener("click", () => {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(out.textContent).then(() => showToast("robots.txt 복사됨"));
-      }
-    });
-    update();
-  }
-
-  async function refreshSnapshot() {
-    const errBanner = $("snapshot-error-banner");
-    const loadBanner = $("snapshot-loading-banner");
-    if (errBanner) errBanner.hidden = true;
-    const slowTimer = window.setTimeout(() => { if (loadBanner) loadBanner.hidden = false; }, 250);
+  async function refreshSnapshot(forceShowLoading) {
+    const errB = $("snapshot-error-banner");
+    const loadB = $("snapshot-loading-banner");
+    if (errB) errB.hidden = true;
+    const timer = forceShowLoading
+      ? (loadB && (loadB.hidden = false), null)
+      : window.setTimeout(() => { if (loadB) loadB.hidden = false; }, 250);
     try {
       const resp = await fetch("data/snapshot.json", { cache: "no-store" });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const json = await resp.json();
       if (json && Array.isArray(json.categories) && json.categories.length) {
-        // Keep server-computed model_dna if fresh JSON lacks it
         if (!json.model_dna && DATA && DATA.model_dna) json.model_dna = DATA.model_dna;
+        if (!json.pair_stats && DATA && DATA.pair_stats) json.pair_stats = DATA.pair_stats;
         DATA = json;
-        renderCalc();
+        renderRx();
+        if (forceShowLoading) toast("최신 주간 인덱스 확인 완료");
       }
     } catch (_e) {
-      if (errBanner) errBanner.hidden = false;
+      if (errB) errB.hidden = false;
     } finally {
-      window.clearTimeout(slowTimer);
-      if (loadBanner) loadBanner.hidden = true;
+      if (timer) window.clearTimeout(timer);
+      if (loadB) loadB.hidden = true;
     }
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     applyQueryParams();
-    bindActions();
-    bindDirectoryFilter();
-    bindRobotsTool();
-    renderCalc();
-    if ($("btn-retry-fetch")) $("btn-retry-fetch").addEventListener("click", refreshSnapshot);
-    refreshSnapshot();
+    bindEvents();
+    renderRx();
+    refreshSnapshot(false);
   });
 })();
