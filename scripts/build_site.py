@@ -102,7 +102,7 @@ def build_og_image(data: dict, model_dna: dict, split_sum: dict, out_path: Path)
 
     items = [
         (f"{split_sum['split_count']}/{split_sum['total_categories']}", "1위 추천이 갈린 분야"),
-        (f"{model_dna['portal_ratio']}배", "네이버 vs 클로드 포털 격차"),
+        (f"{model_dna['portal_ratio']}배", "네이버 vs GPT 포털 격차"),
         (f"{model_dna['total_responses']:,}건", "실측 인용 출처 표본"),
         ("캘린더 .ics", "다음 주 재검증 알림"),
     ]
@@ -385,7 +385,7 @@ def build_index_html(
     <div class="kpi-strip">
       <div class="kpi-item"><strong class="red">{split_sum['split_count']}/{split_sum['total_categories']}</strong><span>1위 추천이 갈린 분야 ({esc(week)})</span></div>
       <div class="kpi-item"><strong class="blue">{pair_stats['top1_pct']}%</strong><span>150쌍 중 1위 합의율 ({pair_stats['top1_agree']}/{pair_stats['top1_total']})</span></div>
-      <div class="kpi-item"><strong>{model_dna['portal_ratio']}배</strong><span>네이버(43.2%) vs 클로드(4.6%) 포털 격차</span></div>
+      <div class="kpi-item"><strong>{model_dna['portal_ratio']}배</strong><span>네이버(43.2%) vs GPT(1.3%) 포털 격차</span></div>
       <div class="kpi-item"><strong>{model_dna['total_responses']:,}건</strong><span>분석한 AI 인용 출처 응답 수</span></div>
     </div>
 
