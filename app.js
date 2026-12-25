@@ -351,6 +351,101 @@
 
     if ($("btn-retry-fetch")) $("btn-retry-fetch").addEventListener("click", () => refreshSnapshot(true));
     if ($("btn-refresh-now")) $("btn-refresh-now").addEventListener("click", () => refreshSnapshot(true));
+    if ($("btn-export-card")) $("btn-export-card").addEventListener("click", () => { if (CURRENT_RX) exportShareCard(CURRENT_RX); });
+    if ($("btn-run-diff")) $("btn-run-diff").addEventListener("click", runAnswerDiff);
+    if ($("btn-sample-diff")) {
+      $("btn-sample-diff").addEventListener("click", () => {
+        if ($("diff-a")) $("diff-a").value = "일본 도쿄 3박 4일 항공권 평균 38만원, kr.trip.com 및 blog.naver.com 후기 기준 추천합니다.";
+        if ($("diff-b")) $("diff-b").value = "베트남 다낭 3박 4일 항공권 평균 29만원, youtube.com 및 blog.naver.com 후기 기준 추천합니다.";
+        runAnswerDiff();
+      });
+    }
+    if ($("btn-clear-diff")) {
+      $("btn-clear-diff").addEventListener("click", () => {
+        if ($("diff-a")) $("diff-a").value = "";
+        if ($("diff-b")) $("diff-b").value = "";
+        if ($("diff-output")) $("diff-output").hidden = true;
+      });
+    }
+  }
+
+  function tokenizeWords(txt) {
+    return new Set((String(txt || "").toLowerCase().match(/[가-힣a-z0-9]{2,}/g) || []).filter((w) => !["추천", "기준", "평균", "참고", "있음", "합니다", "입니다"].includes(w)));
+  }
+
+  function extractNumbers(txt) {
+    return new Set((String(txt || "").match(/\d[\d,.]*(?:\s*(?:만원|원|%|박|일|시간|명|건|달러|\$|pp))?/g) || []).map((s) => s.trim()));
+  }
+
+  function extractDomains(txt) {
+    return new Set((String(txt || "").toLowerCase().match(/\b(?:[a-z0-9-]+\.)+(?:com|kr|net|org|io|ai|co\.kr)\b/g) || []));
+  }
+
+  function runAnswerDiff() {
+    const out = $("diff-output");
+    if (!out) return;
+    const a = ($("diff-a") && $("diff-a").value) || "";
+    const b = ($("diff-b") && $("diff-b").value) || "";
+    if (!a.trim() || !b.trim()) {
+      out.hidden = false;
+      out.innerHTML = "<p>두 답변을 모두 붙여넣으면 공통점과 불일치 항목을 표시합니다.</p>";
+      return;
+    }
+    const wa = tokenizeWords(a); const wb = tokenizeWords(b);
+    const sharedW = [...wa].filter((w) => wb.has(w)).slice(0, 12);
+    const na = extractNumbers(a); const nb = extractNumbers(b);
+    const onlyNa = [...na].filter((x) => !nb.has(x));
+    const onlyNb = [...nb].filter((x) => !na.has(x));
+    const da = extractDomains(a); const db = extractDomains(b);
+    const sharedD = [...da].filter((d) => db.has(d));
+    const onlyD = [...da].filter((d) => !db.has(d)).concat([...db].filter((d) => !da.has(d)));
+    out.hidden = false;
+    out.innerHTML = [
+      `<div class="diff-row"><strong>공통 키워드 (${sharedW.length}):</strong> ${sharedW.length ? esc(sharedW.join(" · ")) : "없음"}</div>`,
+      `<div class="diff-row"><strong>A에만 있는 숫자·금액 (${onlyNa.length}):</strong> ${onlyNa.length ? `<span class="diff-chip">${esc(onlyNa.join(" · "))}</span>` : "없음"}</div>`,
+      `<div class="diff-row"><strong>B에만 있는 숫자·금액 (${onlyNb.length}):</strong> ${onlyNb.length ? `<span class="diff-chip warn">${esc(onlyNb.join(" · "))}</span>` : "없음"}</div>`,
+      `<div class="diff-row"><strong>공통 인용 도메인 (${sharedD.length}):</strong> ${sharedD.length ? esc(sharedD.join(", ")) : "없음"} · <strong>단독 도메인 (${onlyD.length}):</strong> ${onlyD.length ? esc(onlyD.join(", ")) : "없음"}</div>`,
+      `<p class="diff-note">※ 단순 문자열 추출 결과이며 사실 정확도나 정답 여부를 판정하지 않습니다. 숫자·조건이 갈린 항목은 반드시 공식 사이트에서 직접 확인하세요.</p>`,
+    ].join("");
+  }
+
+  function exportShareCard(rx) {
+    const c = document.createElement("canvas");
+    c.width = 1080; c.height = 1080;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#faf8f4"; ctx.fillRect(0, 0, 1080, 1080);
+    ctx.fillStyle = "#121212"; ctx.fillRect(0, 0, 1080, 18);
+    ctx.fillStyle = "#be123c"; ctx.fillRect(0, 1064, 1080, 16);
+    ctx.fillStyle = "#be123c"; ctx.font = "bold 28px sans-serif";
+    ctx.fillText("둘에게 물어봐 · ASK-TWO-AIS", 72, 108);
+    ctx.fillStyle = "#56524b"; ctx.font = "22px sans-serif";
+    ctx.fillText(`출처: GenRank.com · ${rx.cat.name_ko} · 2026-12-20`, 72, 152);
+    ctx.fillStyle = "#121212"; ctx.font = "bold 56px sans-serif";
+    ctx.fillText("결제 1분 전,", 72, 270);
+    ctx.fillStyle = "#be123c";
+    ctx.fillText("AI 하나만 믿을 건가요?", 72, 344);
+    ctx.fillStyle = "#121212"; ctx.fillRect(72, 420, 456, 290);
+    ctx.fillStyle = "#ffffff"; ctx.font = "bold 24px sans-serif";
+    ctx.fillText(`내 1차 AI · ${rx.primary.label}`, 102, 480);
+    ctx.font = "bold 54px sans-serif"; ctx.fillText(rx.primary.brand.slice(0, 12), 102, 570);
+    ctx.font = "24px sans-serif"; ctx.fillText(`언급률 ${rx.primary.rate.toFixed(1)}%`, 102, 646);
+    ctx.fillStyle = "#1d4ed8"; ctx.fillRect(552, 420, 456, 290);
+    ctx.fillStyle = "#ffffff"; ctx.font = "bold 24px sans-serif";
+    ctx.fillText(`짝꿍 AI · ${rx.partner.label}`, 582, 480);
+    ctx.font = "bold 54px sans-serif"; ctx.fillText(rx.partner.brand.slice(0, 12), 582, 570);
+    ctx.font = "24px sans-serif"; ctx.fillText(`언급률 ${rx.partner.rate.toFixed(1)}%`, 582, 646);
+    ctx.fillStyle = "#121212"; ctx.font = "bold 26px sans-serif";
+    ctx.fillText(`상관계수 r=${rx.pair.r.toFixed(3)} · 평균 편차 ${rx.pair.mad_pp}pp`, 72, 792);
+    ctx.fillStyle = "#56524b"; ctx.font = "22px sans-serif";
+    ctx.fillText("6/10 분야에서 AI 1위 추천이 갈립니다 · 포털 격차 33.2배", 72, 842);
+    ctx.fillStyle = "#121212"; ctx.font = "bold 24px sans-serif";
+    ctx.fillText("aioadaa.github.io/genrank-audit-lens", 72, 990);
+    const link = document.createElement("a");
+    link.download = `ask-two-ais-${rx.cat.key}.png`;
+    link.href = c.toDataURL("image/png");
+    link.click();
+    toast("비교 카드 PNG 저장 완료");
   }
 
   async function refreshSnapshot(forceShowLoading) {
