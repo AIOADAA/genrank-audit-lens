@@ -95,6 +95,24 @@ class TestAskTwoAIsV4(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for ep in ("/api/v2/runs", "/api/v2/models", "/api/v2/sources", "/api/v2/categories", "/matrix", "/citations", "/history", "/overview"):
             self.assertIn(ep, readme)
+        self.assertIn("weekly-refresh.yml", readme)
+        self.assertIn("preview_mobile.png", readme)
+        self.assertIn("Ask-Two-AIs v5.1", idx)
+        self.assertIn("#diff-workbench", idx)
+        self.assertIn("도메인 인용 에코체임버 지수", idx)
+        self.assertNotIn("Ask-Two-AIs v4.0", idx)
+
+        css = (ROOT / "styles.css").read_text(encoding="utf-8")
+        self.assertNotIn("border-left: 4px", css)
+        self.assertNotIn("border-left: 5px", css)
+
+    def test_v51_echo_chamber_cosine_pairs(self):
+        d = json.loads((ROOT / "data" / "snapshot.json").read_text(encoding="utf-8"))
+        echo = analytics.compute_echo_chamber_pairs(d["global_sources"])
+        self.assertGreater(len(echo["pairs"]), 0)
+        self.assertIsNotNone(echo["highest_echo"])
+        self.assertIsNotNone(echo["lowest_echo"])
+        self.assertGreaterEqual(echo["highest_echo"]["cosine"], echo["lowest_echo"]["cosine"])
 
 
 if __name__ == "__main__":

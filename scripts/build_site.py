@@ -1,4 +1,4 @@
-"""Static Site Generator (v4.0) for 둘에게 물어봐 · Ask-Two-AIs (GenRank Audit Lens).
+"""Static Site Generator (v5.1) for 둘에게 물어봐 · Ask-Two-AIs (GenRank Audit Lens).
 
 Zero-overlap consumer decision safeguard:
 - index.html (1-line hook + above-the-fold 2-tap second-opinion prescription + 6/10 split evidence + 70,946 DNA + 3-state fallback UI)
@@ -87,7 +87,7 @@ def build_og_image(data: dict, model_dna: dict, split_sum: dict, out_path: Path)
     f_lbl = pick_font(19)
 
     week = (data.get("latest_run") or {}).get("week_start") or "2026-12-20"
-    draw.text((68, 56), "ASK-TWO-AIS v4.0  ·  결제 1분 전 AI 편향 교차검증기", font=f_eye, fill=(190, 18, 60))
+    draw.text((68, 56), "ASK-TWO-AIS v5.1  ·  결제 1분 전 AI 편향 교차검증기", font=f_eye, fill=(190, 18, 60))
     draw.text((68, 86), f"출처: GenRank.com · {week} 한국어 주간 인덱스", font=f_lbl, fill=(86, 82, 75))
 
     draw.text((68, 160), "GPT는 일본, 네이버는 베트남", font=f_h1, fill=(18, 18, 18))
@@ -184,6 +184,7 @@ def build_index_html(
     pair_stats: dict,
     split_sum: dict,
     kingmakers: list[dict],
+    echo_pairs: dict | None = None,
 ) -> str:
     cats = data.get("categories") or []
     week = (data.get("latest_run") or {}).get("week_start") or "2026-12-20"
@@ -298,7 +299,7 @@ def build_index_html(
     <header class="masthead">
       <div class="brand-mark">
         <strong>둘에게 물어봐</strong>
-        <span>Ask-Two-AIs v4.0 · 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></span>
+        <span>Ask-Two-AIs v5.1 · 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></span>
       </div>
       <nav class="masthead-nav" aria-label="주요 메뉴">
         <a href="#rx">처방기</a>
@@ -470,6 +471,8 @@ def build_index_html(
           <tbody>{km_rows}</tbody>
         </table>
       </div>
+
+      {render_echo_table_html(echo_pairs)}
     </section>
 
     <section id="crawlers" class="ed-section">
@@ -630,6 +633,33 @@ def build_brand_page(entity: dict, data: dict) -> str:
 """
 
 
+def render_echo_table_html(echo_pairs: dict | None) -> str:
+    if not echo_pairs or not echo_pairs.get("pairs"):
+        return ""
+    rows = "".join(
+        f'<tr><td><strong>{esc(p["label1"])} ↔ {esc(p["label2"])}</strong></td>'
+        f'<td class="num"><code>{p["cosine"]:.3f}</code></td>'
+        f'<td class="num">{p["shared_domains"]}개</td>'
+        f'<td>{esc(", ".join(p["top_shared"]) or "공유 도메인 없음 (독립 출처)")}</td></tr>'
+        for p in echo_pairs["pairs"][:6] + echo_pairs["pairs"][-3:]
+    )
+    hi = echo_pairs.get("highest_echo") or {}
+    lo = echo_pairs.get("lowest_echo") or {}
+    summary = (
+        f'같은 상위 도메인 {echo_pairs.get("domain_count", 0)}곳을 얼마나 겹쳐 인용하는지 코사인 유사도로 계산한 '
+        f'에코체임버 지표입니다. 최고 중복: <strong>{esc(hi.get("label1",""))} ↔ {esc(hi.get("label2",""))} '
+        f'({hi.get("cosine",0):.3f})</strong> · 최저 중복: <strong>{esc(lo.get("label1",""))} ↔ '
+        f'{esc(lo.get("label2",""))} ({lo.get("cosine",0):.3f})</strong>.'
+    )
+    return (
+        '<h3 style="margin:22px 0 8px;font-size:16px">도메인 인용 에코체임버 지수 (파생 분석 · 코사인 유사도)</h3>'
+        f'<p class="sub">{summary}</p>'
+        '<div class="table-scroll"><table class="data">'
+        '<thead><tr><th>AI 쌍</th><th class="num">인용 중복도</th><th class="num">공유 도메인</th><th>대표 공유 출처</th></tr></thead>'
+        f'<tbody>{rows}</tbody></table></div>'
+    )
+
+
 def build_all() -> None:
     snap_path = ROOT / "data" / "snapshot.json"
     data = json.loads(snap_path.read_text(encoding="utf-8"))
@@ -640,8 +670,9 @@ def build_all() -> None:
     pair_stats = analytics.compute_model_pair_matrix(data.get("categories") or [])
     split_sum = analytics.compute_split_summary(data.get("categories") or [])
     kingmakers = analytics.compute_cross_category_domains(data.get("categories") or [], data.get("global_sources") or {})
+    echo_pairs = analytics.compute_echo_chamber_pairs(data.get("global_sources") or {})
 
-    (ROOT / "index.html").write_text(build_index_html(data, model_dna, pair_stats, split_sum, kingmakers), encoding="utf-8")
+    (ROOT / "index.html").write_text(build_index_html(data, model_dna, pair_stats, split_sum, kingmakers, echo_pairs), encoding="utf-8")
     build_og_image(data, model_dna, split_sum, ROOT / "og-image.png")
 
     urls = [f"{SITE_BASE}/"]
@@ -667,7 +698,7 @@ def build_all() -> None:
         f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n",
         encoding="utf-8",
     )
-    print(f"BUILT v4.0 OK: {len(urls)} pages, og-image.png, sitemap.xml, robots.txt")
+    print(f"BUILT v5.1 OK: {len(urls)} pages, og-image.png, sitemap.xml, robots.txt")
 
 
 if __name__ == "__main__":

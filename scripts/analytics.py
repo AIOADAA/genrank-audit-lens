@@ -1,4 +1,4 @@
-"""Pure analytical metrics for Ask-Two-AIs v4.0 (GenRank Audit Lens, zero external deps)."""
+"""Pure analytical metrics for Ask-Two-AIs v5.1 (GenRank Audit Lens, zero external deps)."""
 
 from __future__ import annotations
 
@@ -404,3 +404,53 @@ def compute_second_opinion_prescription(
         "crosscheck_prompt": crosscheck_prompt,
         "picks": picks,
     }
+
+
+def compute_echo_chamber_pairs(global_sources: dict) -> dict:
+    """Compute pairwise domain-citation cosine overlap across AI models.
+
+    Reveals which AI pairs cite the exact same web domains (echo chamber)
+    versus independent citation corpora (true cross-check pairs).
+    """
+    vecs: dict[str, dict[str, float]] = defaultdict(dict)
+    for dom in (global_sources or {}).get("domains") or []:
+        dname = dom.get("domain")
+        if not dname:
+            continue
+        for bm in dom.get("by_model") or []:
+            if not isinstance(bm, dict):
+                continue
+            mid = bm.get("model_id") or bm.get("model")
+            cnt = float(bm.get("responses", 0) or 0)
+            if mid and cnt > 0:
+                vecs[mid][dname] = vecs[mid].get(dname, 0.0) + cnt
+
+    models = sorted(vecs.keys())
+    pairs: list[dict] = []
+    for i in range(len(models)):
+        for j in range(i + 1, len(models)):
+            m1, m2 = models[i], models[j]
+            v1, v2 = vecs[m1], vecs[m2]
+            common = set(v1) & set(v2)
+            dot = sum(v1[k] * v2[k] for k in common)
+            n1 = math.sqrt(sum(val * val for val in v1.values()))
+            n2 = math.sqrt(sum(val * val for val in v2.values()))
+            cos = round(dot / (n1 * n2), 3) if (n1 > 0 and n2 > 0) else 0.0
+            pairs.append({
+                "m1": m1,
+                "m2": m2,
+                "label1": MODEL_SHORT_LABELS.get(m1, m1.split("/")[-1]),
+                "label2": MODEL_SHORT_LABELS.get(m2, m2.split("/")[-1]),
+                "cosine": cos,
+                "shared_domains": len(common),
+                "top_shared": sorted(common, key=lambda d: v1[d] + v2[d], reverse=True)[:3],
+            })
+
+    pairs.sort(key=lambda x: (-x["cosine"], x["label1"], x["label2"]))
+    return {
+        "pairs": pairs,
+        "highest_echo": pairs[0] if pairs else None,
+        "lowest_echo": pairs[-1] if pairs else None,
+        "domain_count": len((global_sources or {}).get("domains") or []),
+    }
+

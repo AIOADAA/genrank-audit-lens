@@ -108,12 +108,12 @@ code { font-family: var(--mono); font-size: 0.9em; background: var(--soft); padd
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-left: 4px solid var(--crimson);
+  border: 1px solid var(--crimson);
   background: var(--crimson-bg);
   color: var(--crimson);
 }
 .banner.loading {
-  border-left-color: var(--cobalt);
+  border-color: var(--cobalt);
   background: var(--cobalt-bg);
   color: var(--cobalt);
 }
@@ -219,17 +219,17 @@ code { font-family: var(--mono); font-size: 0.9em; background: var(--soft); padd
 
 /* Verdict Banner */
 .verdict {
-  padding: 12px 14px;
-  border-left: 5px solid var(--crimson);
+  padding: 14px 16px;
+  border: 1px solid var(--crimson);
   background: var(--crimson-bg);
   margin-bottom: 14px;
 }
 .verdict.medium {
-  border-left-color: var(--amber);
+  border-color: var(--amber);
   background: var(--amber-bg);
 }
 .verdict.low {
-  border-left-color: var(--emerald);
+  border-color: var(--emerald);
   background: var(--emerald-bg);
 }
 .verdict .v-tag {
@@ -516,7 +516,6 @@ td.cell {
   margin-top: 12px;
   padding: 14px 16px;
   border: 1px solid var(--rule-strong);
-  border-left: 4px solid var(--cobalt);
   background: var(--paper);
   font-size: 13px;
 }
