@@ -97,7 +97,7 @@ class TestAskTwoAIsV4(unittest.TestCase):
             self.assertIn(ep, readme)
         self.assertIn("weekly-refresh.yml", readme)
         self.assertIn("preview_mobile.png", readme)
-        self.assertIn("Ask-Two-AIs v5.1", idx)
+        self.assertIn("Ask-Two-AIs v5.2", idx)
         self.assertIn("#diff-workbench", idx)
         self.assertIn("도메인 인용 에코체임버 지수", idx)
         self.assertNotIn("Ask-Two-AIs v4.0", idx)

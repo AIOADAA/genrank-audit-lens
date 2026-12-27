@@ -216,11 +216,26 @@ def build_index_html(
         for mid in ai_order if mid in models_map
     )
 
+    # v5.2 Editorial Split-Bar + Proportional Pick-Chip Bars
+    faction_counts: dict[str, int] = {}
+    for p in rx["picks"]:
+        faction_counts[p["brand"]] = faction_counts.get(p["brand"], 0) + 1
+    total_picks = max(1, len(rx["picks"]))
+    bar_colors = ["seg-primary", "seg-partner", "seg-alt1", "seg-alt2"]
+    split_bar_html = "".join(
+        f'<span class="sb-seg {bar_colors[i % len(bar_colors)]}" style="flex:{cnt}" title="{esc(b)} {cnt}/{total_picks}">'
+        f'{esc(b)} {cnt}</span>'
+        for i, (b, cnt) in enumerate(faction_counts.items())
+    )
+    max_rate = max([float(p["rate"]) for p in rx["picks"]] + [1.0])
+
     pick_chips = "".join(
         f'<div class="pick-chip{" is-primary" if p["model_id"] == rx["primary"]["model_id"] else ""}{" is-partner" if p["model_id"] == rx["partner"]["model_id"] else ""}">'
-        f'<span class="pc-model">{esc(p["label"])}{" [내 1차 AI]" if p["model_id"] == rx["primary"]["model_id"] else (" [추천 2차 AI]" if p["model_id"] == rx["partner"]["model_id"] else "")}</span>'
+        f'<span class="pc-model">{esc(p["label"])}'
+        f'{" <em class=\"pc-role role-me\">1차</em>" if p["model_id"] == rx["primary"]["model_id"] else (" <em class=\"pc-role role-pair\">2차</em>" if p["model_id"] == rx["partner"]["model_id"] else "")}</span>'
         f'<span class="pc-brand"><a href="{esc(brand_link(p["slug"]))}" target="_blank" rel="noopener">{esc(p["brand"])} ↗</a></span>'
-        f'<span class="pc-meta">{p["rate"]}% ({p["mentions"]}/{p["trials"]}회)</span></div>'
+        f'<span class="pc-bar"><i style="width:{min(100, round(float(p["rate"]) / max_rate * 100, 1))}%"></i></span>'
+        f'<span class="pc-meta">{p["rate"]}% · {p["mentions"]}/{p["trials"]}회</span></div>'
         for p in rx["picks"]
     )
 
@@ -299,7 +314,7 @@ def build_index_html(
     <header class="masthead">
       <div class="brand-mark">
         <strong>둘에게 물어봐</strong>
-        <span>Ask-Two-AIs v5.1 · 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></span>
+        <span>Ask-Two-AIs v5.2 · 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></span>
       </div>
       <nav class="masthead-nav" aria-label="주요 메뉴">
         <a href="#rx">처방기</a>
@@ -349,6 +364,7 @@ def build_index_html(
             <a href="{esc(cat_link(def_cat['key']))}" target="_blank" rel="noopener">GenRank 원본 카테고리 ↗</a> ·
             <a href="categories/{esc(def_cat['key'])}/">업종 상세 표 →</a>
           </p>
+          <div id="rx-split-bar" class="split-bar" aria-label="6개 AI 1위 추천 분열 비율">{split_bar_html}</div>
         </div>
 
         <div id="rx-pick-grid" class="pick-grid">{pick_chips}</div>
@@ -364,11 +380,11 @@ def build_index_html(
           </p>
           <div id="rx-prompt-text" class="prompt-box">{esc(rx['crosscheck_prompt'])}</div>
           <div class="btn-row">
-            <button type="button" id="btn-open-partner" class="btn-primary">{esc(rx['partner']['label'])}로 교차질문 열기 ↗</button>
-            <button type="button" id="btn-copy-prompt" class="btn-ghost">질문만 복사</button>
-            <button type="button" id="btn-download-ics" class="btn-ghost">다음 주 재검증 (.ics)</button>
-            <button type="button" id="btn-export-card" class="btn-ghost">비교 카드 PNG 저장</button>
-            <button type="button" id="btn-share-decision" class="btn-ghost">가족·친구 공유</button>
+            <button type="button" id="btn-open-partner" class="btn-primary">{esc(rx['partner']['label'])} 교차질문 ↗</button>
+            <button type="button" id="btn-copy-prompt" class="btn-ghost">질문 복사</button>
+            <button type="button" id="btn-download-ics" class="btn-ghost">재검증 (.ics)</button>
+            <button type="button" id="btn-export-card" class="btn-ghost">카드 PNG</button>
+            <button type="button" id="btn-share-decision" class="btn-ghost">공유</button>
             <span id="action-toast" class="toast" aria-live="polite"></span>
           </div>
 

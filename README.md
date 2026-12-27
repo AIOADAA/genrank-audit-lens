@@ -1,4 +1,4 @@
-# 둘에게 물어봐 · Ask-Two-AIs (GenRank v5.1)
+# 둘에게 물어봐 · Ask-Two-AIs (GenRank v5.2)
 
 **병원 예약·해외여행·가전 결제 1분 전, 방금 물어본 AI 하나만 믿어도 될까?**
 

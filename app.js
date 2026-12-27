@@ -185,13 +185,30 @@
         `<a href="categories/${esc(rx.cat.key)}/">업종 상세 표 →</a>`;
     }
 
+    // Render inline 6-AI faction split bar
+    const splitEl = $("rx-split-bar");
+    if (splitEl) {
+      const counts = new Map();
+      rx.picks.forEach((p) => counts.set(p.brand, (counts.get(p.brand) || 0) + 1));
+      const totalP = Math.max(1, rx.picks.length);
+      const segCls = ["seg-primary", "seg-partner", "seg-alt1", "seg-alt2"];
+      splitEl.innerHTML = Array.from(counts.entries()).map(([brand, cnt], i) => (
+        `<span class="sb-seg ${segCls[i % segCls.length]}" style="flex:${cnt}" title="${esc(brand)} ${cnt}/${totalP}">${esc(brand)} ${cnt}</span>`
+      )).join("");
+    }
+
+    const maxRate = Math.max(1, ...rx.picks.map((p) => Number(p.rate || 0)));
     $("rx-pick-grid").innerHTML = rx.picks.map((p) => {
       const cls = "pick-chip" + (p.model_id === rx.primary.model_id ? " is-primary" : "") + (p.model_id === rx.partner.model_id ? " is-partner" : "");
-      const role = p.model_id === rx.primary.model_id ? " [내 1차 AI]" : (p.model_id === rx.partner.model_id ? " [추천 2차 AI]" : "");
+      const role = p.model_id === rx.primary.model_id
+        ? ` <em class="pc-role role-me">1차</em>`
+        : (p.model_id === rx.partner.model_id ? ` <em class="pc-role role-pair">2차</em>` : "");
+      const barW = Math.min(100, Math.round((Number(p.rate || 0) / maxRate) * 1000) / 10);
       return `<div class="${cls}">` +
         `<span class="pc-model">${esc(p.label)}${role}</span>` +
         `<span class="pc-brand"><a href="${esc(brandUrl(p.slug))}" target="_blank" rel="noopener">${esc(p.brand)} ↗</a></span>` +
-        `<span class="pc-meta">${p.rate}% (${p.mentions}/${p.trials}회)</span>` +
+        `<span class="pc-bar"><i style="width:${barW}%"></i></span>` +
+        `<span class="pc-meta">${p.rate}% · ${p.mentions}/${p.trials}회</span>` +
         `</div>`;
     }).join("");
 
@@ -205,7 +222,7 @@
       `${rx.primary.label}(포털 의존 ${pPort}%, 최다 출처 ${pTop}, 표본 ${Number(rx.pDna.total_responses || 0).toLocaleString("ko-KR")}건)과 ` +
       `${rx.partner.label}(포털 의존 ${qPort}%, 최다 출처 ${qTop}, 표본 ${Number(rx.qDna.total_responses || 0).toLocaleString("ko-KR")}건)의 시각 차이를 이용합니다.`;
     $("rx-prompt-text").textContent = rx.prompt;
-    $("btn-open-partner").textContent = `${rx.partner.label}로 교차질문 열기 ↗`;
+    $("btn-open-partner").textContent = `${rx.partner.label} 교차질문 ↗`;
     renderChecklist(rx.cat.key);
   }
 
