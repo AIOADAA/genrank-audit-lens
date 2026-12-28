@@ -22,7 +22,7 @@
     <header class="masthead">
       <div class="brand-mark">
         <strong>둘에게 물어봐</strong>
-        <span>Ask-Two-AIs v5.3 · 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></span>
+        <span>Ask-Two-AIs v6.0 · 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></span>
       </div>
       <nav class="masthead-nav" aria-label="주요 메뉴">
         <a href="#rx">처방기</a>
@@ -33,6 +33,31 @@
         <a href="#crawlers">크롤러 실측</a>
       </nav>
     </header>
+
+    <section id="bias-receipt-section" aria-labelledby="receipt-title">
+      <div class="blind-test">
+        <h1 id="receipt-title">10초 AI 편향 영수증</h1>
+        <p>내가 믿는 AI의 1위, 다른 AI도 같을까?</p>
+        <h2 id="scenario-label"><span>01</span> 지금 뭘 고르세요?</h2>
+        <div class="receipt-options" role="group" aria-labelledby="scenario-label"><button type="button" data-scenario="products-home" aria-pressed="false">집 꾸미기</button><button type="button" data-scenario="services-health" aria-pressed="false">병원 예약</button><button type="button" data-scenario="content-books" aria-pressed="false">책 고르기</button><button type="button" data-scenario="places-travel" aria-pressed="false">여행지 찾기</button><button type="button" data-scenario="content-music" aria-pressed="false">가수 찾기</button><button type="button" data-scenario="software-ai" aria-pressed="false">AI 도구 선택</button><button type="button" data-scenario="digital-crypto" aria-pressed="false">코인 비교</button><button type="button" data-scenario="events" aria-pressed="false">축제 나들이</button><button type="button" data-scenario="organizations" aria-pressed="false">지원할 곳 찾기</button><button type="button" data-scenario="animals" aria-pressed="false">반려견 입양</button></div>
+        <h2 id="trust-label"><span>02</span> 평소 가장 믿는 AI는?</h2>
+        <div class="receipt-options trust-options" role="group" aria-labelledby="trust-label"><button type="button" data-trust="openai/gpt-6-luna" aria-pressed="false" disabled>GPT-6 Luna</button><button type="button" data-trust="anthropic/claude-haiku-5.5" aria-pressed="false" disabled>Claude Haiku 5.5</button><button type="button" data-trust="google/gemini-3.5-flash-lite" aria-pressed="false" disabled>Gemini 3.5 Flash-Lite</button><button type="button" data-trust="serpapi/google-ai-overview" aria-pressed="false" disabled>Google AI 개요</button><button type="button" data-trust="serpapi/naver-ai-overview" aria-pressed="false" disabled>네이버 AI 브리핑</button><button type="button" data-trust="serpapi/naver-ai-mode" aria-pressed="false" disabled>네이버 AI 탭</button></div>
+      </div>
+      <div class="receipt-output">
+        <article id="bias-receipt" aria-live="polite" aria-atomic="true">
+          <h2 id="paper-title">AI 편향 영수증 · GenRank.com 실측</h2>
+          <div id="paper-meta">2026-12-20 주간</div>
+          <dl id="paper-lines"></dl>
+          <div id="paper-note">같은 분야에서 AI 6곳의 언급률 1위를 비교합니다.</div>
+          <div class="paper-code" aria-hidden="true"></div>
+        </article>
+        <div class="receipt-actions">
+          <button type="button" class="btn-primary" id="btn-receipt-png" disabled>영수증 PNG 저장</button>
+          <button type="button" class="btn-ghost" id="btn-receipt-copy" disabled>정반대 AI 질문 복사</button>
+        </div>
+        <div id="receipt-status" role="status"></div>
+      </div>
+    </section>
 
     <div class="status-row">
       <span>측정 주: <strong>2026-12-20</strong> · 전국 한국어 질문 <strong>2,938개</strong> · API 키 비노출</span>
@@ -48,7 +73,7 @@
     </div>
 
     <section class="hook">
-      <h1>병원·여행·가전 결제 1분 전, <em>AI 하나만 믿어도 될까?</em></h1>
+      <h2>병원·여행·가전 결제 1분 전, <em>AI 하나만 믿어도 될까?</em></h2>
       <p>고르는 결정과 방금 쓴 AI를 누르면 정반대 짝꿍 AI·교차질문·재검증 캘린더(.ics)가 바로 나옵니다.</p>
     </section>
 

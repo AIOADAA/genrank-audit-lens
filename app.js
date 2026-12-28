@@ -1,4 +1,4 @@
-/* Ask-Two-AIs (둘에게 물어봐) v5.3 — Consumer Decision Safeguard */
+/* Ask-Two-AIs (둘에게 물어봐) v6.0 — AI Bias Receipt */
 (function () {
   "use strict";
 
@@ -46,6 +46,8 @@
   let CURRENT_CAT = "places-travel";
   let CURRENT_AI = "openai/gpt-6-luna";
   let CURRENT_RX = null;
+  let scenarioChosen = true;
+  let trustChosen = true;
   let CURRENT_CLASH_A = "";
   let CURRENT_CLASH_B = "";
 
@@ -136,15 +138,91 @@
     const pDna = dnaModels[primary.model_id] || {};
     const qDna = dnaModels[partner.model_id] || {};
     const topDoms = (((cat.citations || {}).domains) || []).slice(0, 3).map((d) => d.domain).filter(Boolean);
-    const dissentNames = Array.from(new Set(dissenting.map((d) => d.brand))).join(", ") || "대체 후보";
+    const dissentNames = Array.from(new Set(dissenting.map((d) => d.brand))).join(", ");
 
     const prompt =
-      `방금 ${primary.label}에게 '${cat.name_ko}' 추천을 물었더니 '${primary.brand}'(언급률 ${primary.rate}%)을 1위로 꼽았어. ` +
-      `하지만 한국어 AI 교차측정(출처: GenRank.com)에서는 '${dissentNames}'도 상위권으로 갈려. ` +
-      `'${primary.brand}'의 단점·주의사항을 먼저 3가지 짚어주고, '${dissentNames}'와 장단점을 표로 비교해 줘. ` +
+      `GenRank.com ${DATA.latest_run.week_start} 주간 '${cat.name_ko}' 실측에서 ${primary.label}의 언급률 1위는 '${primary.brand}'(${primary.rate}%)야. ` +
+      (dissentNames ? `다른 AI에서 1위인 '${dissentNames}'와 장단점을 표로 비교해 줘. ` :
+        `AI ${picks.length}곳 모두 1위가 같아. 어떤 조건에서는 다른 후보가 더 나을지 비교해 줘. `) +
+      `'${primary.brand}'의 단점과 주의사항도 3가지 짚어 줘. ` +
       `근거는 ${topDoms.join(", ") || "공식 사이트와 리뷰"} 같은 실제 출처를 우선해 줘.`;
 
     return { cat, primary, partner, agreeing, dissenting, uniq, tier, riskLabel, pair, pDna, qDna, prompt, picks };
+  }
+
+  function renderReceipt(rx) {
+    const { cat, primary, partner, dissenting, picks } = rx;
+    document.querySelectorAll('[data-scenario]').forEach(b => {
+      b.setAttribute('aria-pressed', scenarioChosen && b.dataset.scenario === cat.key);
+    });
+    document.querySelectorAll('[data-trust]').forEach(b => {
+      b.disabled = !scenarioChosen;
+      b.setAttribute('aria-pressed', trustChosen && b.dataset.trust === primary.model_id);
+    });
+    $('btn-receipt-png').disabled = $('btn-receipt-copy').disabled = !trustChosen;
+    $('receipt-status').textContent = '';
+    const portal = cat.citations?.types?.find(t => t.type === 'portal')?.by_model?.find(m => m.model_id === primary.model_id);
+    const rivals = [...new Set(dissenting.map(p => p.brand))];
+    const lines = [
+      ['내가 믿은 AI', `${primary.label}\n${primary.brand} ${primary.rate}% (${primary.mentions}/${primary.trials})`],
+      [`${picks.length}명 중 반대 의견`, `${dissenting.length} / ${picks.length}곳`],
+      ['반대편 대표 추천', rivals.join(' · ') || '없음 (만장일치)'],
+      ['최대 언급률 편차', `${cat.most_divisive_spread} pp`],
+      ['내 AI 포털 의존도', portal?.answers && portal.responses != null ? `${(100 * portal.responses / portal.answers).toFixed(1)}%` : '자료 없음'],
+      ['추천 정반대 짝꿍', partner.label],
+    ];
+    $('paper-meta').textContent = `${DATA.latest_run.week_start} 주간${scenarioChosen ? ' · ' + cat.name_ko : ''}`;
+    $('paper-lines').innerHTML = lines.map(([label, value]) =>
+      `<div><dt>${esc(label)}</dt><dd>${trustChosen ? esc(value) : '······'}</dd></div>`
+    ).join('');
+    $('paper-note').textContent = trustChosen
+      ? `반대 의견 = 언급률 1위가 다른 AI${rivals.length ? '' : ' · 짝꿍도 같은 1위'}\n동률이면 원본 표에서 앞선 후보를 1위로 집계\n포털 의존도 = 이 분야 답변 중 포털을 인용한 비율`
+      : '같은 분야에서 AI 6곳의 언급률 1위를 비교합니다.';
+  }
+
+  function downloadReceipt() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1080;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) { $('receipt-status').textContent = '이 브라우저에서 이미지 저장을 지원하지 않습니다.'; return; }
+    ctx.fillStyle = '#FAF8F4';
+    ctx.fillRect(0, 0, 1080, 1080);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(80, 50, 920, 980);
+    ctx.fillStyle = '#FAF8F4';
+    for (let x = 90; x < 1000; x += 20) {
+      for (const y of [50, 1030]) {
+        ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    function print(text, y, size, align = 'center', color = '#18181b', width = 820) {
+      ctx.font = `bold ${size}px Consolas, monospace`;
+      ctx.fillStyle = color;
+      ctx.textAlign = align;
+      ctx.fillText(text, { left: 130, center: 540, right: 950 }[align], y, width);
+    }
+    function rule(y) {
+      ctx.fillStyle = '#E4DFD5';
+      for (let x = 130; x < 950; x += 20) ctx.fillRect(x, y, 12, 3);
+    }
+    print($('paper-title').textContent, 135, 40);
+    print($('paper-meta').textContent, 188, 28);
+    rule(222);
+    // Read the visible lines so the downloaded receipt always matches the selection.
+    $('paper-lines').querySelectorAll('div').forEach((row, i) => {
+      const y = 300 + i * 90;
+      print(row.firstElementChild.textContent, y, 29, 'left', '#5c574f', 290);
+      const parts = row.lastElementChild.textContent.split('\n');
+      parts.forEach((s, j) => print(s, y + (j - (parts.length - 1) / 2) * 41,
+        i === 1 ? 44 : 31, 'right', i === 1 ? '#be123c' : '#18181b', 508));
+    });
+    rule(795);
+    $('paper-note').textContent.split('\n').forEach((s, i) => print(s, 847 + i * 37, 23, 'center', '#5c574f'));
+    print('출처: GenRank.com', 967, 30);
+    const link = document.createElement('a');
+    link.download = `bias-receipt-${CURRENT_RX.cat.key}-${DATA.latest_run.week_start}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
   }
 
   function loadChecklist(catKey) {
@@ -176,6 +254,7 @@
     const rx = computeRx(CURRENT_CAT, CURRENT_AI);
     if (!rx) return;
     CURRENT_RX = rx;
+    renderReceipt(rx);
 
     const week = ((DATA.latest_run || {}).week_start) || "2026-12-20";
     $("rx-category").value = rx.cat.key;
@@ -397,7 +476,7 @@
     const ics = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//Ask-Two-AIs//GenRank v4.0//KO",
+      "PRODID:-//Ask-Two-AIs//GenRank v6.0//KO",
       "BEGIN:VEVENT",
       `UID:ask-two-ais-${rx.cat.key}-${y}${m}${d}@aioadaa.github.io`,
       `DTSTAMP:${stamp}`,
@@ -425,16 +504,47 @@
     const sp = new URLSearchParams(window.location.search);
     if (sp.get("cat") && DATA && (DATA.categories || []).some((c) => c.key === sp.get("cat"))) {
       CURRENT_CAT = sp.get("cat");
+      scenarioChosen = true;
     }
     if (sp.get("ai") && MODEL_URLS[sp.get("ai")]) {
       CURRENT_AI = sp.get("ai");
+      trustChosen = scenarioChosen;
     }
   }
 
   function bindEvents() {
+    document.querySelectorAll('[data-scenario]').forEach(b => b.addEventListener('click', () => {
+      CURRENT_CAT = b.dataset.scenario;
+      scenarioChosen = true;
+      trustChosen = false;
+      renderRx();
+      renderBrandClash({ resetPair: true });
+    }));
+    document.querySelectorAll('[data-trust]').forEach(b => b.addEventListener('click', () => {
+      CURRENT_AI = b.dataset.trust;
+      trustChosen = true;
+      renderRx();
+      document.querySelector('.receipt-output').scrollIntoView({ block: 'nearest' });
+    }));
+    $('btn-receipt-png').addEventListener('click', downloadReceipt);
+    $('btn-receipt-copy').addEventListener('click', async () => {
+      const rx = CURRENT_RX;
+      try {
+        await navigator.clipboard.writeText(rx.prompt);
+        $('receipt-status').textContent = `${rx.partner.label}에 붙여넣을 질문을 복사했습니다.`;
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents($('rx-prompt-text'));
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+        $('rx-prompt-text').scrollIntoView({ block: 'center' });
+        toast('선택된 질문을 직접 복사하세요.');
+      }
+    });
     if ($("rx-category")) {
       $("rx-category").addEventListener("change", (e) => {
         CURRENT_CAT = e.target.value;
+        scenarioChosen = trustChosen = true;
         renderRx();
         renderBrandClash({ resetPair: true });
       });
@@ -442,6 +552,7 @@
     document.querySelectorAll(".ai-pill").forEach((btn) => {
       btn.addEventListener("click", () => {
         CURRENT_AI = btn.dataset.ai;
+        scenarioChosen = trustChosen = true;
         renderRx();
       });
     });
@@ -622,7 +733,7 @@
     ctx.fillStyle = "#be123c"; ctx.font = "bold 28px sans-serif";
     ctx.fillText("둘에게 물어봐 · ASK-TWO-AIS", 72, 108);
     ctx.fillStyle = "#56524b"; ctx.font = "22px sans-serif";
-    ctx.fillText(`출처: GenRank.com · ${rx.cat.name_ko} · 2026-12-20`, 72, 152);
+    ctx.fillText(`출처: GenRank.com · ${rx.cat.name_ko} · ${DATA.latest_run.week_start}`, 72, 152);
     ctx.fillStyle = "#121212"; ctx.font = "bold 56px sans-serif";
     ctx.fillText("결제 1분 전,", 72, 270);
     ctx.fillStyle = "#be123c";
@@ -662,6 +773,10 @@
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const json = await resp.json();
       if (json && Array.isArray(json.categories) && json.categories.length) {
+        // Pair rankings and global DNA are computed at build time for this snapshot.
+        if (json.generated_at !== DATA.generated_at && (!json.model_dna || !json.pair_stats)) {
+          throw new Error('Snapshot and generated analytics are out of sync');
+        }
         if (!json.model_dna && DATA && DATA.model_dna) json.model_dna = DATA.model_dna;
         if (!json.pair_stats && DATA && DATA.pair_stats) json.pair_stats = DATA.pair_stats;
         DATA = json;

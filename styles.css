@@ -1,4 +1,4 @@
-/* Ask-Two-AIs (둘에게 물어봐) v5.2 — Refined Swiss-Editorial Consumer Decision Safeguard */
+/* Ask-Two-AIs (둘에게 물어봐) v6.0 — AI Bias Receipt */
 :root {
   --bg: #faf8f4;
   --paper: #ffffff;
@@ -34,7 +34,7 @@ html, body {
   color: var(--ink);
   font-family: var(--sans);
   line-height: 1.5;
-  overflow-x: hidden;
+  overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -128,11 +128,90 @@ code { font-family: var(--mono); font-size: 0.9em; background: var(--soft); padd
 }
 .banner[hidden] { display: none !important; }
 
-/* Tight 1-line Hook Above the Fold */
+/* Blind test and thermal paper */
+#bias-receipt-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 43%);
+  gap: 6%;
+  align-items: center;
+  padding: 44px 0 22px;
+  border-bottom: 1px solid var(--rule);
+  word-break: keep-all;
+}
+#receipt-title { margin: 0; font-size: clamp(32px, 4vw, 52px); letter-spacing: -.065em; line-height: 1.18; }
+.blind-test p { margin: 10px 0 0; font-size: 18px; color: var(--muted); }
+.blind-test h2 { margin: 28px 0 12px; font-size: 18px; letter-spacing: -.035em; }
+.blind-test h2 span { margin-right: 6px; font: bold 16px var(--mono); color: var(--crimson); }
+.receipt-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.receipt-options button {
+  min-height: 44px;
+  padding: 6px 15px;
+  border: 1px solid #d4cfc5;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 14px/1.3 var(--sans);
+  cursor: pointer;
+}
+.trust-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 1080px) {
+  .receipt-options:not(.trust-options) { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .receipt-options:not(.trust-options) button { padding-inline: 4px; font-size: 13px; }
+}
+.trust-options button { border-radius: 8px; padding-inline: 6px; background: var(--paper); }
+.receipt-options button:enabled:hover { border-color: var(--ink); }
+.receipt-options button:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 3px; }
+.receipt-options button[aria-pressed=true] { background: var(--ink); color: white; border-color: var(--ink); }
+#bias-receipt-section button:disabled { cursor: default; color: var(--muted); background: var(--well); border-color: var(--rule); box-shadow: none; }
+.receipt-output { min-width: 0; scroll-margin: 18px; }
+#bias-receipt {
+  background: var(--paper);
+  position: relative;
+  padding: 25px 7% 19px;
+  text-align: center;
+  filter: drop-shadow(0 8px 12px rgb(62 49 35 / 9%));
+  font: 14px/1.5 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+#bias-receipt::before, #bias-receipt::after {
+  content: ''; position: absolute; inset: -5px 0 auto; height: 6px;
+  background: radial-gradient(circle at top, transparent 4px, white 4.6px) 0 0 / 11px 6px;
+}
+#bias-receipt::after { inset: auto 0 -5px; transform: rotate(180deg); }
+#paper-title { margin: 0; font-size: 18px; letter-spacing: -.045em; }
+#paper-meta { margin-top: 5px; color: var(--muted); }
+#paper-lines { border-block: 2px dashed var(--rule); padding: 10px 0; }
+#paper-lines div { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; padding: 7px 0; }
+#paper-lines dt { color: var(--muted); }
+#paper-lines dd { margin: 0; text-align: right; font-weight: bold; white-space: pre-line; }
+#paper-lines div:nth-child(2) dd { color: var(--crimson); font-size: 23px; }
+#paper-note { color: var(--muted); white-space: pre-line; font-size: 12px; }
+.paper-code { width: 148px; height: 24px; margin: 16px auto 0; background: repeating-linear-gradient(90deg,#333 0 2px,transparent 2px 4px,#333 4px 5px,transparent 5px 8px,#333 8px 12px,transparent 12px 14px,#333 14px 15px,transparent 15px 17px); }
+.receipt-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
+.receipt-actions button { flex: 1 1 165px; min-height: 46px; font-size: 14px; }
+#receipt-status { min-height: 24px; padding-top: 5px; color: var(--emerald); font-size: 13px; text-align: center; }
+@media (max-width: 860px) {
+  #bias-receipt-section { grid-template-columns: minmax(0, 1fr); gap: 30px; padding: 24px 4px 0; max-width: 540px; margin: auto; }
+  .blind-test p { font-size: 15px; margin-top: 6px; }
+  .blind-test h2 { font-size: 16px; margin: 19px 0 8px; }
+  .receipt-options { gap: 6px; }
+  .receipt-options button { padding: 5px 10px; font-size: 13px; }
+  .trust-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trust-options button { padding-inline: 4px; }
+  #bias-receipt { padding-inline: 5%; font-size: 13px; }
+  #paper-title { font-size: 16px; }
+  .brand-mark { flex-wrap: wrap; gap: 3px 8px; }
+}
+@media (max-width: 420px) {
+  .receipt-actions button { flex-basis: 100%; }
+  .masthead-nav:has(a[href="#rx"]) { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; text-align: center; }
+}
+
+/* Second opinion */
 .hook {
   padding: 18px 0 14px;
 }
-.hook h1 {
+.hook :is(h1,h2) {
   margin: 0 0 6px;
   font-size: clamp(23px, 3.2vw, 34px);
   line-height: 1.18;
@@ -140,7 +219,7 @@ code { font-family: var(--mono); font-size: 0.9em; background: var(--soft); padd
   font-weight: 900;
   word-break: keep-all;
 }
-.hook h1 em {
+.hook em {
   font-style: normal;
   color: var(--crimson);
 }
@@ -580,7 +659,7 @@ td.cell {
   gap: 10px;
 }
 
-/* v5.0 Two-AI Answer Diff Workbench + apple-craft-design micro-polish */
+/* Two-AI Answer Diff Workbench */
 .diff-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -644,7 +723,7 @@ td.cell {
   color: var(--muted);
 }
 
-/* v5.3 Brand Bias Clash Simulator */
+/* Brand Bias Clash Simulator */
 .clash-section {
   background: var(--paper);
   border: 1px solid var(--rule);
@@ -776,7 +855,7 @@ td.cell {
   .pick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chk-list { grid-template-columns: minmax(0, 1fr); }
   .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .hook h1 { font-size: 22px; }
+  .hook :is(h1,h2) { font-size: 22px; }
   .masthead { padding: 10px 0; }
   .masthead-nav { gap: 10px; font-size: 12px; }
   .btn-row .btn-primary, .btn-row .btn-ghost { flex: 1 1 auto; }

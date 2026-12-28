@@ -1,7 +1,7 @@
-"""Static Site Generator (v5.3) for 둘에게 물어봐 · Ask-Two-AIs (GenRank Audit Lens).
+"""Static Site Generator (v6.0) for 둘에게 물어봐 · Ask-Two-AIs (GenRank Audit Lens).
 
 Zero-overlap consumer decision safeguard:
-- index.html (1-line hook + above-the-fold 2-tap second-opinion prescription + 6/10 split evidence + 70,946 DNA + 3-state fallback UI)
+- index.html (blind test + bias receipt + second-opinion prescription and evidence)
 - categories/<key>/index.html (10 SEO-indexable decision pages with full meta/OG + inline GenRank links)
 - brands/<slug>/index.html (3 measured enterprise 19-crawler pages with FULL unique meta/canonical/OG tags)
 - og-image.png (1200x630 crisp editorial graphic)
@@ -87,7 +87,7 @@ def build_og_image(data: dict, model_dna: dict, split_sum: dict, out_path: Path)
     f_lbl = pick_font(19)
 
     week = (data.get("latest_run") or {}).get("week_start") or "2026-12-20"
-    draw.text((68, 56), "ASK-TWO-AIS v5.1  ·  결제 1분 전 AI 편향 교차검증기", font=f_eye, fill=(190, 18, 60))
+    draw.text((68, 56), "ASK-TWO-AIS v6.0  ·  10초 AI 편향 영수증", font=f_eye, fill=(190, 18, 60))
     draw.text((68, 86), f"출처: GenRank.com · {week} 한국어 주간 인덱스", font=f_lbl, fill=(86, 82, 75))
 
     draw.text((68, 160), "GPT는 일본, 네이버는 베트남", font=f_h1, fill=(18, 18, 18))
@@ -216,7 +216,23 @@ def build_index_html(
         for mid in ai_order if mid in models_map
     )
 
-    # v5.2 Editorial Split-Bar + Proportional Pick-Chip Bars
+    scenarios = {
+        'products-home': '집 꾸미기', 'services-health': '병원 예약',
+        'content-books': '책 고르기', 'places-travel': '여행지 찾기',
+        'content-music': '가수 찾기', 'software-ai': 'AI 도구 선택',
+        'digital-crypto': '코인 비교', 'events': '축제 나들이',
+        'organizations': '지원할 곳 찾기', 'animals': '반려견 입양',
+    }
+    scenario_buttons = ''.join(
+        f'<button type="button" data-scenario="{esc(c["key"])}" aria-pressed="false">'
+        f'{esc(scenarios.get(c["key"], c["name_ko"]))}</button>' for c in cats
+    )
+    trust_buttons = ''.join(
+        f'<button type="button" data-trust="{esc(mid)}" aria-pressed="false" disabled>'
+        f'{esc(models_map[mid]["label"])}</button>' for mid in ai_order if mid in models_map
+    )
+
+    # Editorial Split-Bar + Proportional Pick-Chip Bars
     faction_counts: dict[str, int] = {}
     for p in rx["picks"]:
         faction_counts[p["brand"]] = faction_counts.get(p["brand"], 0) + 1
@@ -239,7 +255,7 @@ def build_index_html(
         for p in rx["picks"]
     )
 
-    # v5.3 Brand Bias Clash (default = top-2 divergent brands in active category)
+    # Brand Bias Clash (default = top-2 divergent brands in active category)
     def_rows = list(def_cat.get("rows") or [])
     def_rows_div = sorted(def_rows, key=lambda r: (r.get("stats") or {}).get("spread", 0), reverse=True)
     clash_a = def_rows_div[0] if def_rows_div else (def_rows[0] if def_rows else {})
@@ -334,7 +350,7 @@ def build_index_html(
     <header class="masthead">
       <div class="brand-mark">
         <strong>둘에게 물어봐</strong>
-        <span>Ask-Two-AIs v5.3 · 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></span>
+        <span>Ask-Two-AIs v6.0 · 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></span>
       </div>
       <nav class="masthead-nav" aria-label="주요 메뉴">
         <a href="#rx">처방기</a>
@@ -345,6 +361,31 @@ def build_index_html(
         <a href="#crawlers">크롤러 실측</a>
       </nav>
     </header>
+
+    <section id="bias-receipt-section" aria-labelledby="receipt-title">
+      <div class="blind-test">
+        <h1 id="receipt-title">10초 AI 편향 영수증</h1>
+        <p>내가 믿는 AI의 1위, 다른 AI도 같을까?</p>
+        <h2 id="scenario-label"><span>01</span> 지금 뭘 고르세요?</h2>
+        <div class="receipt-options" role="group" aria-labelledby="scenario-label">{scenario_buttons}</div>
+        <h2 id="trust-label"><span>02</span> 평소 가장 믿는 AI는?</h2>
+        <div class="receipt-options trust-options" role="group" aria-labelledby="trust-label">{trust_buttons}</div>
+      </div>
+      <div class="receipt-output">
+        <article id="bias-receipt" aria-live="polite" aria-atomic="true">
+          <h2 id="paper-title">AI 편향 영수증 · GenRank.com 실측</h2>
+          <div id="paper-meta">{esc(week)} 주간</div>
+          <dl id="paper-lines"></dl>
+          <div id="paper-note">같은 분야에서 AI 6곳의 언급률 1위를 비교합니다.</div>
+          <div class="paper-code" aria-hidden="true"></div>
+        </article>
+        <div class="receipt-actions">
+          <button type="button" class="btn-primary" id="btn-receipt-png" disabled>영수증 PNG 저장</button>
+          <button type="button" class="btn-ghost" id="btn-receipt-copy" disabled>정반대 AI 질문 복사</button>
+        </div>
+        <div id="receipt-status" role="status"></div>
+      </div>
+    </section>
 
     <div class="status-row">
       <span>측정 주: <strong>{esc(week)}</strong> · 전국 한국어 질문 <strong>{q_total:,}개</strong> · API 키 비노출</span>
@@ -360,7 +401,7 @@ def build_index_html(
     </div>
 
     <section class="hook">
-      <h1>병원·여행·가전 결제 1분 전, <em>AI 하나만 믿어도 될까?</em></h1>
+      <h2>병원·여행·가전 결제 1분 전, <em>AI 하나만 믿어도 될까?</em></h2>
       <p>고르는 결정과 방금 쓴 AI를 누르면 정반대 짝꿍 AI·교차질문·재검증 캘린더(.ics)가 바로 나옵니다.</p>
     </section>
 
@@ -760,7 +801,7 @@ def build_all() -> None:
         f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n",
         encoding="utf-8",
     )
-    print(f"BUILT v5.3 OK: {len(urls)} pages, og-image.png, sitemap.xml, robots.txt")
+    print(f"BUILT v6.0 OK: {len(urls)} pages, og-image.png, sitemap.xml, robots.txt")
 
 
 if __name__ == "__main__":

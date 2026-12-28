@@ -1,8 +1,9 @@
-"""Unit & SSR/SEO integrity tests for Ask-Two-AIs v4.0 (GenRank Audit Lens)."""
+"""Unit & SSR/SEO integrity tests for Ask-Two-AIs v6.0 (GenRank Audit Lens)."""
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -97,7 +98,7 @@ class TestAskTwoAIsV4(unittest.TestCase):
             self.assertIn(ep, readme)
         self.assertIn("weekly-refresh.yml", readme)
         self.assertIn("preview_mobile.png", readme)
-        self.assertIn("Ask-Two-AIs v5.3", idx)
+        self.assertIn("Ask-Two-AIs v6.0", idx)
         self.assertIn("#diff-workbench", idx)
         self.assertIn("도메인 인용 에코체임버 지수", idx)
         self.assertNotIn("Ask-Two-AIs v4.0", idx)
@@ -105,6 +106,20 @@ class TestAskTwoAIsV4(unittest.TestCase):
         css = (ROOT / "styles.css").read_text(encoding="utf-8")
         self.assertNotIn("border-left: 4px", css)
         self.assertNotIn("border-left: 5px", css)
+
+    def test_v60_bias_receipt_present(self):
+        idx = (ROOT / "index.html").read_text(encoding="utf-8")
+        for element in ("bias-receipt-section", "bias-receipt", "btn-receipt-png", "btn-receipt-copy"):
+            self.assertEqual(idx.count(f'id="{element}"'), 1, element)
+        self.assertLess(idx.index('id="bias-receipt-section"'), idx.index('id="rx"'))
+        self.assertEqual(idx.count('data-scenario="'), 10)
+        self.assertEqual(idx.count('data-trust="'), 6)
+        secrets = re.compile(
+            r'grk_|sk_live_|\bsk-(?:proj-)?[\w-]{20,}|AKIA[A-Z0-9]{16}|gh[pousr]_\w{30,}|'
+            r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----', re.I,
+        )
+        for text in (idx, (ROOT / "app.js").read_text(encoding="utf-8")):
+            self.assertFalse(secrets.search(text), "Possible secret in public output")
 
     def test_v51_echo_chamber_cosine_pairs(self):
         d = json.loads((ROOT / "data" / "snapshot.json").read_text(encoding="utf-8"))
