@@ -1,4 +1,4 @@
-/* Ask-Two-AIs (둘에게 물어봐) v4.0 — Consumer Decision Safeguard */
+/* Ask-Two-AIs (둘에게 물어봐) v5.3 — Consumer Decision Safeguard */
 (function () {
   "use strict";
 
@@ -20,6 +20,15 @@
     "serpapi/naver-ai-mode": "네이버 AI 탭",
   };
 
+  const CLASH_MODEL_ORDER = [
+    "openai/gpt-6-luna",
+    "anthropic/claude-haiku-5.5",
+    "google/gemini-3.5-flash-lite",
+    "serpapi/google-ai-overview",
+    "serpapi/naver-ai-overview",
+    "serpapi/naver-ai-mode",
+  ];
+
   const TYPE_KO = {
     portal: "포털·블로그",
     directory: "지도·디렉토리",
@@ -37,6 +46,8 @@
   let CURRENT_CAT = "places-travel";
   let CURRENT_AI = "openai/gpt-6-luna";
   let CURRENT_RX = null;
+  let CURRENT_CLASH_A = "";
+  let CURRENT_CLASH_B = "";
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -46,6 +57,11 @@
   }
   function catUrl(key) { return `https://www.genrank.com/ko-kr/c/${encodeURIComponent(key)}`; }
   function brandUrl(slug) { return `https://www.genrank.com/ko-kr/e/${encodeURIComponent(slug)}`; }
+  function rowId(r) { return String((r && (r.slug || r.name)) || ""); }
+  function getActiveCategory() {
+    const cats = (DATA && DATA.categories) || [];
+    return cats.find((c) => c.key === CURRENT_CAT) || cats[0] || null;
+  }
 
   function toast(msg) {
     const el = $("action-toast");
@@ -226,6 +242,145 @@
     renderChecklist(rx.cat.key);
   }
 
+  function computeClashDefaults(cat) {
+    const rows = (cat && cat.rows) || [];
+    const bySpread = rows.slice().sort((a, b) => Number(((b.stats || {}).spread) || 0) - Number(((a.stats || {}).spread) || 0));
+    const first = bySpread[0] || rows[0] || null;
+    const second = bySpread[1] || rows[1] || first;
+    return { first, second };
+  }
+
+  function pickComparisonPrompt(cat, brandA, brandB, cards) {
+    const week = ((DATA && DATA.latest_run) || {}).week_start || "-";
+    const topDomains = (((cat.citations || {}).domains) || []).slice(0, 5).map((d) => d.domain).filter(Boolean);
+    const modelLines = cards.map((c) => `${c.label}: ${brandA.name} ${c.rateA}% (${c.mentionsA}/${c.trialsA}) vs ${brandB.name} ${c.rateB}% (${c.mentionsB}/${c.trialsB})`).join("; ");
+    return [
+      `GenRank ${cat.name_ko} 카테고리(${week}) 실측 기준으로 '${brandA.name}'와 '${brandB.name}'를 비교해줘.`,
+      `6개 AI 원자료: ${modelLines}.`,
+      `각 브랜드의 강점/리스크를 표로 정리하고, 어떤 사용자 조건에서 선택이 달라지는지 제안해줘.`,
+      `근거 출처는 이 카테고리 상위 인용 도메인(${topDomains.join(", ") || "도메인 데이터 없음"})을 우선 사용해줘.`,
+    ].join(" ");
+  }
+
+  function renderBrandClash(opts) {
+    if (!$("clash-a") || !$("clash-b") || !$("clash-grid")) return;
+    const resetPair = Boolean(opts && opts.resetPair);
+    const cat = getActiveCategory();
+    if (!cat) return;
+    const rows = (cat.rows || []);
+    if (!rows.length) return;
+
+    const aSel = $("clash-a");
+    const bSel = $("clash-b");
+    const dft = computeClashDefaults(cat);
+    const dftA = rowId(dft.first);
+    const dftB = rowId(dft.second);
+
+    const oldA = CURRENT_CLASH_A || aSel.value;
+    const oldB = CURRENT_CLASH_B || bSel.value;
+    const keepA = rows.some((r) => rowId(r) === oldA);
+    const keepB = rows.some((r) => rowId(r) === oldB);
+    CURRENT_CLASH_A = (!resetPair && keepA) ? oldA : dftA;
+    CURRENT_CLASH_B = (!resetPair && keepB) ? oldB : dftB;
+    if (CURRENT_CLASH_A === CURRENT_CLASH_B) {
+      const alt = rows.find((r) => rowId(r) !== CURRENT_CLASH_A);
+      if (alt) CURRENT_CLASH_B = rowId(alt);
+    }
+
+    const options = rows.map((r) => `<option value="${esc(rowId(r))}">${esc(r.name || "-")}</option>`).join("");
+    aSel.innerHTML = options;
+    bSel.innerHTML = options;
+    aSel.value = CURRENT_CLASH_A;
+    bSel.value = CURRENT_CLASH_B;
+
+    const rowA = rows.find((r) => rowId(r) === CURRENT_CLASH_A) || rows[0];
+    const rowB = rows.find((r) => rowId(r) === CURRENT_CLASH_B) || rows[1] || rows[0];
+    if (!rowA || !rowB) return;
+
+    const surfaces = (cat.surfaces || []);
+    const surfaceMap = new Map(surfaces.map((s) => [s.model_id, s]));
+    const cards = [];
+    let aWin = 0;
+    let bWin = 0;
+    let draw = 0;
+
+    CLASH_MODEL_ORDER.forEach((mid) => {
+      if (!surfaceMap.has(mid)) return;
+      const cA = ((rowA.per_model || {})[mid]) || {};
+      const cB = ((rowB.per_model || {})[mid]) || {};
+      const rateA = Number(cA.rate || 0);
+      const rateB = Number(cB.rate || 0);
+      let winner = "draw";
+      if (rateA > rateB) { winner = "a"; aWin += 1; }
+      else if (rateB > rateA) { winner = "b"; bWin += 1; }
+      else { draw += 1; }
+      cards.push({
+        mid,
+        label: MODEL_LABELS[mid] || (surfaceMap.get(mid) || {}).name || mid,
+        rateA,
+        rateB,
+        mentionsA: Number(cA.mentions || 0),
+        mentionsB: Number(cB.mentions || 0),
+        trialsA: Number(cA.trials || 0),
+        trialsB: Number(cB.trials || 0),
+        winner,
+      });
+    });
+
+    const total = Math.max(1, cards.length);
+    const split = $("clash-split");
+    if (split) {
+      const segs = [];
+      if (aWin > 0) segs.push(`<span class="clash-seg seg-a" style="flex:${aWin}">${aWin === 1 ? `A ${aWin}` : `A 우세 ${aWin}곳`}</span>`);
+      if (draw > 0) segs.push(`<span class="clash-seg seg-draw" style="flex:${draw}">${draw === 1 ? `동 ${draw}` : `동률 ${draw}곳`}</span>`);
+      if (bWin > 0) segs.push(`<span class="clash-seg seg-b" style="flex:${bWin}">${bWin === 1 ? `B ${bWin}` : `B 우세 ${bWin}곳`}</span>`);
+      split.innerHTML = segs.join("");
+      split.setAttribute("aria-label", `후보 A 우세 ${aWin}곳 / 후보 B 우세 ${bWin}곳 / 동률 ${draw}곳 (총 ${total}개 AI)`);
+    }
+
+    const gapBy = (mid) => {
+      const cA = ((rowA.per_model || {})[mid]) || {};
+      const cB = ((rowB.per_model || {})[mid]) || {};
+      return Number(cA.rate || 0) - Number(cB.rate || 0);
+    };
+    const avg = (arr) => (arr.length ? (arr.reduce((s, v) => s + v, 0) / arr.length) : 0);
+    const naverGaps = ["serpapi/naver-ai-overview", "serpapi/naver-ai-mode"].filter((mid) => surfaceMap.has(mid)).map(gapBy);
+    const globalGaps = ["openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "google/gemini-3.5-flash-lite"].filter((mid) => surfaceMap.has(mid)).map(gapBy);
+    const naverAvg = avg(naverGaps);
+    const globalAvg = avg(globalGaps);
+    const shift = naverAvg - globalAvg;
+    const side = (gap) => (gap > 0 ? `${rowA.name} +${Math.abs(gap).toFixed(1)}pp` : (gap < 0 ? `${rowB.name} +${Math.abs(gap).toFixed(1)}pp` : "동률 0.0pp"));
+    const shiftText = shift > 0
+      ? `네이버가 글로벌 대비 ${rowA.name} 쪽으로 +${Math.abs(shift).toFixed(1)}pp`
+      : (shift < 0 ? `글로벌이 네이버 대비 ${rowB.name} 쪽으로 +${Math.abs(shift).toFixed(1)}pp` : "두 생태계 편향 차이 0.0pp");
+    const eco = $("clash-ecosystem");
+    if (eco) {
+      eco.textContent = `네이버 생태계 평균 갭: ${side(naverAvg)} · 글로벌 생태계 평균 갭: ${side(globalAvg)} · Bias Shift: ${shiftText}`;
+    }
+
+    const grid = $("clash-grid");
+    if (grid) {
+      grid.innerHTML = cards.map((c) => {
+        const badge = c.winner === "a" ? "A 우세" : (c.winner === "b" ? "B 우세" : "동률");
+        const badgeCls = c.winner === "a" ? "win-a" : (c.winner === "b" ? "win-b" : "win-draw");
+        return `<article class="clash-card">` +
+          `<div class="clash-head"><strong>${esc(c.label)}</strong><span class="clash-badge ${badgeCls}">${badge}</span></div>` +
+          `<div class="clash-row"><span class="clash-name">A · ${esc(rowA.name)}</span><span class="clash-metric">${c.rateA}% · ${c.mentionsA}/${c.trialsA}</span></div>` +
+          `<div class="clash-row"><span class="clash-name">B · ${esc(rowB.name)}</span><span class="clash-metric">${c.rateB}% · ${c.mentionsB}/${c.trialsB}</span></div>` +
+          `</article>`;
+      }).join("");
+    }
+
+    const sub = $("clash-sub");
+    if (sub) {
+      sub.innerHTML = `현재 분야(<strong>${esc(cat.name_ko || "-")}</strong>) 실측 기준 · 후보 A <strong>${esc(rowA.name)}</strong> vs 후보 B <strong>${esc(rowB.name)}</strong>.`;
+    }
+
+    const prompt = pickComparisonPrompt(cat, rowA, rowB, cards);
+    const promptEl = $("clash-prompt");
+    if (promptEl) promptEl.textContent = prompt;
+  }
+
   function downloadIcs(rx) {
     // Next Monday 12:30 KST (03:30 UTC) after GenRank weekly refresh
     const now = new Date();
@@ -281,6 +436,7 @@
       $("rx-category").addEventListener("change", (e) => {
         CURRENT_CAT = e.target.value;
         renderRx();
+        renderBrandClash({ resetPair: true });
       });
     }
     document.querySelectorAll(".ai-pill").forEach((btn) => {
@@ -289,6 +445,35 @@
         renderRx();
       });
     });
+
+    if ($("clash-a")) {
+      $("clash-a").addEventListener("change", (e) => {
+        CURRENT_CLASH_A = e.target.value;
+        renderBrandClash({ resetPair: false });
+      });
+    }
+    if ($("clash-b")) {
+      $("clash-b").addEventListener("change", (e) => {
+        CURRENT_CLASH_B = e.target.value;
+        renderBrandClash({ resetPair: false });
+      });
+    }
+    if ($("btn-copy-clash-prompt")) {
+      $("btn-copy-clash-prompt").addEventListener("click", () => {
+        const txt = ($("clash-prompt") && $("clash-prompt").textContent) || "";
+        if (!txt.trim()) return;
+        const done = () => {
+          if ($("clash-toast")) {
+            $("clash-toast").textContent = "A vs B 프롬프트 복사됨";
+            window.clearTimeout(bindEvents._clashT);
+            bindEvents._clashT = window.setTimeout(() => { if ($("clash-toast")) $("clash-toast").textContent = ""; }, 2500);
+          }
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(done).catch(() => toast("직접 선택해 복사하세요"));
+        }
+      });
+    }
 
     if ($("btn-open-partner")) {
       $("btn-open-partner").addEventListener("click", () => {
@@ -481,6 +666,7 @@
         if (!json.pair_stats && DATA && DATA.pair_stats) json.pair_stats = DATA.pair_stats;
         DATA = json;
         renderRx();
+        renderBrandClash({ resetPair: true });
         if (forceShowLoading) toast("최신 주간 인덱스 확인 완료");
       }
     } catch (_e) {
@@ -495,6 +681,7 @@
     applyQueryParams();
     bindEvents();
     renderRx();
+    renderBrandClash({ resetPair: true });
     refreshSnapshot(false);
   });
 })();

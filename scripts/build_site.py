@@ -1,4 +1,4 @@
-"""Static Site Generator (v5.1) for 둘에게 물어봐 · Ask-Two-AIs (GenRank Audit Lens).
+"""Static Site Generator (v5.3) for 둘에게 물어봐 · Ask-Two-AIs (GenRank Audit Lens).
 
 Zero-overlap consumer decision safeguard:
 - index.html (1-line hook + above-the-fold 2-tap second-opinion prescription + 6/10 split evidence + 70,946 DNA + 3-state fallback UI)
@@ -239,6 +239,26 @@ def build_index_html(
         for p in rx["picks"]
     )
 
+    # v5.3 Brand Bias Clash (default = top-2 divergent brands in active category)
+    def_rows = list(def_cat.get("rows") or [])
+    def_rows_div = sorted(def_rows, key=lambda r: (r.get("stats") or {}).get("spread", 0), reverse=True)
+    clash_a = def_rows_div[0] if def_rows_div else (def_rows[0] if def_rows else {})
+    clash_b = def_rows_div[1] if len(def_rows_div) > 1 else (def_rows[1] if len(def_rows) > 1 else clash_a)
+    clash_a_id = str(clash_a.get("slug") or clash_a.get("name") or "")
+    clash_b_id = str(clash_b.get("slug") or clash_b.get("name") or "")
+    clash_opts = "".join(
+        f'<option value="{esc(str(r.get("slug") or r.get("name") or ""))}"'
+        f'{" selected" if str(r.get("slug") or r.get("name") or "") == clash_a_id else ""}'
+        f'>{esc(r.get("name") or "-")}</option>'
+        for r in def_rows
+    )
+    clash_opts_b = "".join(
+        f'<option value="{esc(str(r.get("slug") or r.get("name") or ""))}"'
+        f'{" selected" if str(r.get("slug") or r.get("name") or "") == clash_b_id else ""}'
+        f'>{esc(r.get("name") or "-")}</option>'
+        for r in def_rows
+    )
+
     split_rows = []
     for it in split_sum["items"]:
         badge = f'<span class="tag split">{it["unique_top1"]}파전 분열</span>' if it["is_split"] else '<span class="tag agree">만장일치</span>'
@@ -314,10 +334,11 @@ def build_index_html(
     <header class="masthead">
       <div class="brand-mark">
         <strong>둘에게 물어봐</strong>
-        <span>Ask-Two-AIs v5.2 · 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></span>
+        <span>Ask-Two-AIs v5.3 · 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></span>
       </div>
       <nav class="masthead-nav" aria-label="주요 메뉴">
         <a href="#rx">처방기</a>
+        <a href="#brand-clash">브랜드 대결</a>
         <a href="#diff-workbench">답변 비교</a>
         <a href="#splits">6/10 분열표</a>
         <a href="#dna">70,946건 DNA</a>
@@ -397,6 +418,31 @@ def build_index_html(
               <label class="chk-item"><input type="checkbox" class="chk-step" data-step="s4" /> 예약·결제 최종 확정</label>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="brand-clash" class="ed-section clash-section">
+      <h2>Brand Bias Clash Simulator · 6개 AI 1:1 브랜드 편향 대결</h2>
+      <p id="clash-sub" class="sub">현재 분야(<strong>{esc(def_cat.get('name_ko', '-'))}</strong>)의 실측 브랜드만 비교합니다. 모든 수치는 GenRank 카테고리 행 데이터(mentions/trials/rate) 그대로 반영됩니다.</p>
+      <div class="clash-controls">
+        <div class="field">
+          <label for="clash-a">후보 A</label>
+          <select id="clash-a">{clash_opts}</select>
+        </div>
+        <div class="field">
+          <label for="clash-b">후보 B</label>
+          <select id="clash-b">{clash_opts_b}</select>
+        </div>
+      </div>
+      <div id="clash-split" class="clash-split" aria-live="polite">실측 비교 결과를 계산 중입니다.</div>
+      <div id="clash-ecosystem" class="clash-pill">네이버 생태계 vs 글로벌 생태계 편향 이동을 계산 중입니다.</div>
+      <div id="clash-grid" class="clash-grid" aria-live="polite"></div>
+      <div class="clash-prompt-wrap">
+        <div id="clash-prompt" class="prompt-box">비교 프롬프트를 생성 중입니다.</div>
+        <div class="btn-row">
+          <button type="button" id="btn-copy-clash-prompt" class="btn-ghost">A vs B 프롬프트 복사</button>
+          <span id="clash-toast" class="toast" aria-live="polite"></span>
         </div>
       </div>
     </section>
@@ -714,7 +760,7 @@ def build_all() -> None:
         f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n",
         encoding="utf-8",
     )
-    print(f"BUILT v5.1 OK: {len(urls)} pages, og-image.png, sitemap.xml, robots.txt")
+    print(f"BUILT v5.3 OK: {len(urls)} pages, og-image.png, sitemap.xml, robots.txt")
 
 
 if __name__ == "__main__":

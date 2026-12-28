@@ -22,10 +22,11 @@
     <header class="masthead">
       <div class="brand-mark">
         <strong>둘에게 물어봐</strong>
-        <span>Ask-Two-AIs v5.2 · 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></span>
+        <span>Ask-Two-AIs v5.3 · 출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></span>
       </div>
       <nav class="masthead-nav" aria-label="주요 메뉴">
         <a href="#rx">처방기</a>
+        <a href="#brand-clash">브랜드 대결</a>
         <a href="#diff-workbench">답변 비교</a>
         <a href="#splits">6/10 분열표</a>
         <a href="#dna">70,946건 DNA</a>
@@ -105,6 +106,31 @@
               <label class="chk-item"><input type="checkbox" class="chk-step" data-step="s4" /> 예약·결제 최종 확정</label>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="brand-clash" class="ed-section clash-section">
+      <h2>Brand Bias Clash Simulator · 6개 AI 1:1 브랜드 편향 대결</h2>
+      <p id="clash-sub" class="sub">현재 분야(<strong>여행지 및 관광</strong>)의 실측 브랜드만 비교합니다. 모든 수치는 GenRank 카테고리 행 데이터(mentions/trials/rate) 그대로 반영됩니다.</p>
+      <div class="clash-controls">
+        <div class="field">
+          <label for="clash-a">후보 A</label>
+          <select id="clash-a"><option value="일본">일본</option><option value="베트남" selected>베트남</option><option value="태국">태국</option><option value="몰디브">몰디브</option><option value="제주">제주</option><option value="설악산">설악산</option><option value="대만">대만</option><option value="이탈리아">이탈리아</option><option value="옐로스톤-국립공원">옐로스톤 국립공원</option><option value="지리산">지리산</option><option value="아차산">아차산</option><option value="마추픽추">마추픽추</option></select>
+        </div>
+        <div class="field">
+          <label for="clash-b">후보 B</label>
+          <select id="clash-b"><option value="일본">일본</option><option value="베트남">베트남</option><option value="태국">태국</option><option value="몰디브">몰디브</option><option value="제주">제주</option><option value="설악산" selected>설악산</option><option value="대만">대만</option><option value="이탈리아">이탈리아</option><option value="옐로스톤-국립공원">옐로스톤 국립공원</option><option value="지리산">지리산</option><option value="아차산">아차산</option><option value="마추픽추">마추픽추</option></select>
+        </div>
+      </div>
+      <div id="clash-split" class="clash-split" aria-live="polite">실측 비교 결과를 계산 중입니다.</div>
+      <div id="clash-ecosystem" class="clash-pill">네이버 생태계 vs 글로벌 생태계 편향 이동을 계산 중입니다.</div>
+      <div id="clash-grid" class="clash-grid" aria-live="polite"></div>
+      <div class="clash-prompt-wrap">
+        <div id="clash-prompt" class="prompt-box">비교 프롬프트를 생성 중입니다.</div>
+        <div class="btn-row">
+          <button type="button" id="btn-copy-clash-prompt" class="btn-ghost">A vs B 프롬프트 복사</button>
+          <span id="clash-toast" class="toast" aria-live="polite"></span>
         </div>
       </div>
     </section>

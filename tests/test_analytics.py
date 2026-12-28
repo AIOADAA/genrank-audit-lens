@@ -97,7 +97,7 @@ class TestAskTwoAIsV4(unittest.TestCase):
             self.assertIn(ep, readme)
         self.assertIn("weekly-refresh.yml", readme)
         self.assertIn("preview_mobile.png", readme)
-        self.assertIn("Ask-Two-AIs v5.2", idx)
+        self.assertIn("Ask-Two-AIs v5.3", idx)
         self.assertIn("#diff-workbench", idx)
         self.assertIn("도메인 인용 에코체임버 지수", idx)
         self.assertNotIn("Ask-Two-AIs v4.0", idx)
@@ -113,6 +113,13 @@ class TestAskTwoAIsV4(unittest.TestCase):
         self.assertIsNotNone(echo["highest_echo"])
         self.assertIsNotNone(echo["lowest_echo"])
         self.assertGreaterEqual(echo["highest_echo"]["cosine"], echo["lowest_echo"]["cosine"])
+
+    def test_v53_brand_clash_present(self):
+        idx = (ROOT / "index.html").read_text(encoding="utf-8")
+        for marker in ("id=\"brand-clash\"", "id=\"clash-a\"", "id=\"clash-b\"", "id=\"clash-grid\""):
+            self.assertIn(marker, idx)
+        for forbidden in ("grk_", "example.com", "sk_live_", "-----BEGIN PRIVATE KEY-----", "AKIA"):
+            self.assertNotIn(forbidden.lower(), idx.lower())
 
 
 if __name__ == "__main__":
