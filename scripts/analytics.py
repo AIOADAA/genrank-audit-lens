@@ -1,4 +1,4 @@
-"""Pure analytical metrics for Ask-Two-AIs v5.1 (GenRank Audit Lens, zero external deps)."""
+"""Pure analytical metrics for GenRank Audit Lens."""
 
 from __future__ import annotations
 
@@ -52,6 +52,103 @@ CONSUMER_CATEGORY_LABELS: dict[str, tuple[str, str]] = {
     "software-ai": ("AI 툴 구독 (소프트웨어)", "유료 플랜 결제 직전"),
     "digital-crypto": ("가상자산 정보 (암호화폐)", "리서치 교차 확인 시"),
 }
+
+
+def compute_source_xray_index(data: dict) -> dict:
+    week = data['latest_run']['week_start']
+    sources = {r['domain']: r for r in data['global_sources']['domains']}
+    matches = defaultdict(list)
+    for cat in data['categories']:
+        for item in cat['citations']['domains']:
+            matches[item['domain']].append((cat, item))
+
+    def rate(n, total):
+        return round(100 * n / total, 1) if total else None
+
+    domains = {}
+    for host in sorted(sources.keys() | matches.keys()):
+        source = sources.get(host)
+        hits = matches[host]
+        cats = [dict(key=c['key'], name_ko=c['name_ko']) for c, _ in hits]
+        models = {m['model_id']: m for m in source['by_model']} if source else {}
+        rows = []
+        for mid, label in MODEL_SHORT_LABELS.items():
+            n = models[mid]['responses'] if source else None
+            total = models[mid]['answers'] if source else None
+            rows.append(dict(model_id=mid, label=label, responses=n, answers=total, rate_pct=rate(n, total)))
+        active = [r['label'] for r in rows if r['responses']]
+        domains[host] = dict(
+            domain=host, type=(source or hits[0][1])['type'], scope='global' if source else 'category',
+            total_responses=source['responses'] if source else sum(i['answers'] for _, i in hits),
+            global_questions=source['questions'] if source else None,
+            cat_count=len(cats), categories=cats, per_model=rows, self_loop=host == 'genrank.com',
+            blind_models=len(rows)-len(active) if source else None,
+            exclusive_model=active[0] if len(active) == 1 else None)
+
+    gpt, claude, gemini, google, briefing, tab = MODEL_SHORT_LABELS
+    chat = [gpt, claude, gemini]
+    others = [*chat, google, briefing]
+    blog, loop = 'blog.naver.com', 'genrank.com'
+    market, video = 'daangn.com', 'youtube.com'
+    maps, place = 'map.naver.com', 'place.naver.com'
+    url = 'https://www.genrank.com/ko-kr/'
+
+    def evidence(host, mids, label):
+        rows = [r for r in domains[host]['per_model'] if r['model_id'] in mids]
+        n = sum(r['responses'] for r in rows)
+        total = sum(r['answers'] for r in rows)
+        return dict(label=label, responses=n, answers=total, rate_pct=rate(n, total),
+                    tone='blind' if not n else 'loop' if host == loop else 'seen')
+
+    def finding(key, eyebrow, title, stat, body, rows, local_anchor='#explorer', source_label='GenRank.com 홈'):
+        return dict(id=key, eyebrow=eyebrow, title=title, headline_stat=stat, body=body,
+                    evidence_rows=rows, genrank_url=url, source_label=source_label,
+                    local_anchor=local_anchor)
+
+    b = [evidence(blog, [briefing], '네이버 AI 브리핑'), evidence(blog, [google], 'Google AI 개요'),
+         evidence(blog, chat, 'GPT + Claude + Gemini')]
+    s = evidence(loop, [briefing], '네이버 AI 브리핑')
+    s_others = evidence(loop, [gpt, claude, gemini, google, tab], '나머지 5곳 합산')
+    d = [evidence(market, [gpt], 'GPT · 당근'), evidence(market, [claude], 'Claude · 당근'),
+         evidence(market, [gemini], 'Gemini · 당근'), evidence(video, [gemini], 'Gemini · 유튜브')]
+    m = [evidence(host, mids, f'{name} · {label}') for host, name in [(maps, '지도'), (place, '플레이스')]
+         for mids, label in [([tab], '네이버 AI 탭'), (others, '나머지 5곳')]]
+    exclusive = all(domains[h]['exclusive_model'] == MODEL_SHORT_LABELS[tab] for h in (maps, place))
+    discoveries = [
+        finding('blog', blog, '네이버 블로그, 대화형 AI 세 곳은?',
+                f"{b[0]['rate_pct']}% vs {b[2]['rate_pct']}%",
+                f"GPT·Claude·Gemini 답변 {b[2]['answers']:,}건 중 블로그를 인용한 답변은 {b[2]['responses']:,}건입니다. 네이버 AI 탭은 1,553건을 인용해 6곳 합계는 {domains[blog]['total_responses']:,}건입니다.",
+                b, local_anchor='#source-xray'),
+        finding('loop', loop, '측정 사이트가 다시 출처로', f"{s['rate_pct']}%",
+                f"AI 6곳을 합산하면 4곳에서 GenRank.com을 인용한 답변이 총 {domains[loop]['total_responses']:,}건입니다. 이 중 네이버 AI 브리핑 답변 중 비중이 {s['rate_pct']}%({s['responses']:,}/{s['answers']:,}건)이며, 재인용의 인과 영향은 단정할 수 없습니다.",
+                [s, s_others], local_anchor='#source-xray'),
+        finding('ecosystem', f'{market} / {video}', 'Gemini가 인용한 당근과 유튜브',
+                f"{d[2]['responses']:,}건 vs {d[3]['responses']:,}건",
+                f"GPT와 Claude는 당근을 인용한 답변이 합계 {d[0]['responses']+d[1]['responses']:,}건(각 20.3%, 14.2%)인 반면, Gemini는 당근 0건·유튜브 {d[3]['responses']:,}건입니다.",
+                d, local_anchor='#source-xray'),
+        finding('local', f'{maps} / {place}', '네이버 지도와 플레이스의 인용 경로',
+                '이번 주 AI 탭에서만 관측' if exclusive else '여러 AI에서 인용',
+                f"이번 주 측정한 6곳 중 네이버 AI 탭을 제외한 5곳에서 지도 인용은 {m[1]['responses']:,}건, 플레이스 인용은 {m[3]['responses']:,}건입니다.",
+                m, local_anchor='#source-xray')]
+
+    def question(prompt, row, unit, alternatives):
+        field = 'rate_pct' if unit == '%' else 'responses'
+        value = row[field]
+        choices = [r[field] for r in alternatives]
+        # Replace duplicate distractors with other observations if next week's values tie.
+        choices = list(dict.fromkeys([value, *choices, *(r[field] for r in b + d + m)]))[:4]
+        choices.sort()
+        return dict(week_start=week, question=prompt, choices=[f'{x:,}{unit}' for x in choices],
+                    answer_index=choices.index(value), evidence=row, genrank_url=url,
+                    source_label='GenRank.com 홈',
+                    explanation=f"{row['label']} 인용 답변 {row['responses']:,} / {row['answers']:,}건 ({row['rate_pct']}%).")
+
+    rounds = [question('네이버 AI 브리핑의 블로그(blog.naver.com) 인용률은?', b[0], '%', [b[1], s, d[3]]),
+              question('GPT·Claude·Gemini 세 모델 합계 블로그 인용 답변 수는?', b[2], '건', [d[0], d[1], b[1]]),
+              question('네이버 AI 브리핑의 GenRank.com 인용률은?', s, '%', [d[3], m[0], b[0]]),
+              question('Gemini가 youtube.com을 인용한 답변 수는?', d[3], '건', [d[0], d[1], m[2]]),
+              question('네이버 AI 탭에서 map.naver.com을 인용한 답변 수는?', m[0], '건', [s, m[2], b[1]])]
+    return dict(domains=domains, discoveries=discoveries, detective_rounds=rounds)
 
 
 def compute_hhi(shares: list[float]) -> float:
