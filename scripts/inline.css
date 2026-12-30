@@ -58,6 +58,16 @@ figure{margin:0;padding:18px 0;border-bottom:1px solid var(--rule)}
 blockquote{font-weight:600;font-size:18px;margin-bottom:6px}
 .link{display:block;text-decoration:none;padding:12px}.link small{display:block}
 #notice{padding:10px;margin-top:10px}#toast:empty{display:none}#toast{margin-top:10px;color:var(--pine)}
+.live-api-controls{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.live-api-controls label{font-size:13px;font-weight:700;color:var(--pine)}
+.live-api-controls input{min-height:44px;padding:8px 10px;background:var(--face);border:1px solid var(--rule);border-radius:8px;font-size:15px;color:#161616;cursor:text}
+.live-api-actions{justify-content:flex-start;gap:8px}
+.live-api-actions button{flex:1 1 auto}
+#live-api-status{margin-top:10px;padding:8px 10px;border-radius:6px;background:#ECFDF5;color:var(--pine)}
+#live-api-status[data-state="slow"],#live-api-status[data-state="loading"]{background:#FFFBEB;color:#92400E}
+#live-api-status[data-state="error"]{background:#FDF2F2;color:var(--red)}
+#live-api-result{margin-top:12px;padding:12px;background:var(--face);border:1px solid var(--rule);border-radius:8px;font-size:14px}
+#live-api-result p{margin-top:6px}
 #sources p,footer p,#matches p{margin-top:12px}
 [hidden]{display:none!important}
 @media(min-width:600px){#categories{grid-template-columns:repeat(6,1fr)}#instrument>section{padding:22px 32px}.group button,table{font-size:16px}.key{font-size:15px}}

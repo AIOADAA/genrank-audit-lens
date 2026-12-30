@@ -65,6 +65,16 @@ figure{margin:0;padding:18px 0;border-bottom:1px solid var(--rule)}
 blockquote{font-weight:600;font-size:18px;margin-bottom:6px}
 .link{display:block;text-decoration:none;padding:12px}.link small{display:block}
 #notice{padding:10px;margin-top:10px}#toast:empty{display:none}#toast{margin-top:10px;color:var(--pine)}
+.live-api-controls{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.live-api-controls label{font-size:13px;font-weight:700;color:var(--pine)}
+.live-api-controls input{min-height:44px;padding:8px 10px;background:var(--face);border:1px solid var(--rule);border-radius:8px;font-size:15px;color:#161616;cursor:text}
+.live-api-actions{justify-content:flex-start;gap:8px}
+.live-api-actions button{flex:1 1 auto}
+#live-api-status{margin-top:10px;padding:8px 10px;border-radius:6px;background:#ECFDF5;color:var(--pine)}
+#live-api-status[data-state="slow"],#live-api-status[data-state="loading"]{background:#FFFBEB;color:#92400E}
+#live-api-status[data-state="error"]{background:#FDF2F2;color:var(--red)}
+#live-api-result{margin-top:12px;padding:12px;background:var(--face);border:1px solid var(--rule);border-radius:8px;font-size:14px}
+#live-api-result p{margin-top:6px}
 #sources p,footer p,#matches p{margin-top:12px}
 [hidden]{display:none!important}
 @media(min-width:600px){#categories{grid-template-columns:repeat(6,1fr)}#instrument>section{padding:22px 32px}.group button,table{font-size:16px}.key{font-size:15px}}
@@ -74,7 +84,7 @@ blockquote{font-weight:600;font-size:18px;margin-bottom:6px}
 <body data-root="../../" data-slug="samsung-ay18cg7500ggd" data-question=""><main>
 <header><a href="../../">← 밤 11시, 틀어도 되나?</a><div class="eyebrow">출처: GenRank.com · 4주 AI 답변 144건 분석<span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
 <aside id="notice" role="status" hidden><span></span> <button id="retry" hidden>다시 시도</button></aside>
-<h1>삼성 인버터 제습기 AY18CG7500GGD</h1><p>밤 11시, 원룸·아기방에서 가전 결제 직전이나 처음 틀기 전에 엽니다. AI가 "조용하다"고 추천한 가전을 내 방 소음 위에 직접 들어 보세요.</p><p id="lead">4주 AI 답변 144건 중 81건이 "조용·저소음·정숙"을 직접 적었고, 그중 60건에는 dB 숫자가 없었습니다.</p></header><div id="instrument">
+<h1>삼성 인버터 제습기 AY18CG7500GGD</h1><p>밤 11시, 원룸·아기방에서 가전 결제 직전이나 처음 틀기 전에 엽니다. AI가 "조용하다"고 추천한 가전을 내 방 소음 위에 직접 들어 보세요.</p><p id="lead">4주 AI 답변 144건 중 81건이 "조용·저소음·정숙"을 직접 적었고, 그중 60건에는 dB 숫자가 없었습니다. · <a href="#live-api-box">API 실시간 확인 ↓</a></p></header><div id="instrument">
     <section id="meter-box"><div id="settings">삼성 인버터 제습기 AY18CG7500GGD · 취침모드</div><svg id="meter-dial" viewBox="0 0 320 170" role="img" aria-label="15~65 dB 소음 눈금" text-anchor="middle" dominant-baseline="central">
     <path d="M12 157A148 148 0 0 1 308 157" fill="none" stroke="#D6CFC2" stroke-width="3"/>
     <path d="M160 9A148 148 0 0 1 308 157" fill="none" stroke="#B91C1C" stroke-width="3"/>
@@ -98,7 +108,17 @@ blockquote{font-weight:600;font-size:18px;margin-bottom:6px}
     <section id="share-box"><button class="wide primary" id="share">룸메이트·가족에게 이 소리 보내기</button>
     <p id="toast" role="status"></p><a id="shared" hidden>소리 카드 열기</a>
     <button class="wide" id="calendar">다음 밤 11시 다시 듣기 (.ics)</button>
-    <p class="fine">매주 월요일 오전(한국 시간) GitHub Actions 자동 갱신 예정입니다.</p></section></div><article><h2>관련 질문과 브랜드</h2><a id="related" href="../../q/home-air-best-humidity/">같은 종류의 가전과 답변 비교</a> · <a id="original" href="https://www.genrank.com/ko-kr/q/home-air-best-humidity">GenRank 질문</a> · <a id="brand" href="https://www.genrank.com/ko-kr/e/%EC%82%BC%EC%84%B1">삼성전자 정보</a> · <a href="https://www.genrank.com/ko-kr/">GenRank에서 직접 찾기</a></article>
+    <p class="fine">매주 월요일 오전(한국 시간) GitHub Actions 자동 갱신 예정입니다.</p></section></div><article id="live-api-box"><h2>GenRank.com API 실시간 확인</h2>
+<p class="fine">브라우저에서 <code id="live-api-url">https://www.genrank.com/api/v2/questions/home-air-best-humidity/results</code>를 직접 조회해 ‘조용·저소음’ 표현과 dB 숫자 누락을 바로 분석합니다. 키는 <a href="https://www.genrank.com/api-key">GenRank 무료 발급</a> 후 입력할 수 있으며, 인증 요청 헤더에만 사용하고 입력란과 저장소에는 남기지 않습니다.</p>
+<div class="live-api-controls">
+<label for="genrank-key">GenRank API 키 (무료 계정 발급)</label>
+<input id="genrank-key" type="password" autocomplete="off" spellcheck="false" placeholder="선택 입력 (비워 두면 오류 복구 확인)">
+<div class="row live-api-actions">
+<button type="button" class="primary" id="live-genrank-btn">최신 GenRank.com API 확인</button>
+<button type="button" id="live-genrank-retry" hidden>다시 시도</button>
+</div></div>
+<p id="live-api-status" role="status" aria-live="polite" class="fine">대기 중 · 응답 실패·지연 시 아래 4주 검증 자료로 계속 볼 수 있습니다.</p>
+<div id="live-api-result" hidden></div></article><article><h2>관련 질문과 브랜드</h2><a id="related" href="../../q/home-air-best-humidity/">같은 종류의 가전과 답변 비교</a> · <a id="original" href="https://www.genrank.com/ko-kr/q/home-air-best-humidity">GenRank 질문</a> · <a id="brand" href="https://www.genrank.com/ko-kr/e/%EC%82%BC%EC%84%B1">삼성전자 정보</a> · <a href="https://www.genrank.com/ko-kr/">GenRank에서 직접 찾기</a></article>
 <article id="sources"><h2>소리의 기준과 출처</h2>
 <p><a href="https://www.law.go.kr/법령/공동주택층간소음의범위와기준에관한규칙">환경부·국토교통부 별표</a> · 공동주택 공기전달 소음은 수음 세대에서 5분간 측정한 등가소음도 기준입니다. 제품 수치만으로 법 위반이나 수면 안전을 판단할 수 없습니다.</p>
 <p><a href="https://www.who.int/publications/i/item/a68672">WHO Guidelines for Community Noise (1999)</a> · 침실 연속 소음 30 dB 권장의 직접 근거입니다. <a href="https://www.who.int/europe/publications/i/item/9789289041737">Night Noise Guidelines (2009)</a>를 함께 참고했습니다.</p>

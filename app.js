@@ -120,7 +120,30 @@ const labels = {room:'내 방 배경음', sleep:'취침모드', max:'실사용·
 const currentDb = () => mode === 'room' ? room : selected[mode + '_db'];
 const shareUrl = () => new URL(`listen/${selected.slug}/?room=${room}&mode=${mode}`, base).href;
 
+let liveController = null;
+let liveRevision = 0;
+let liveSlug = null;
+
 function render(record = true) {
+  if (liveSlug && liveSlug !== selected.question_slug) {
+    ++liveRevision;
+    liveController?.abort();
+    liveController = null;
+    liveSlug = null;
+    const ls = $('#live-api-status');
+    if (ls) {
+      ls.dataset.state = 'idle';
+      ls.textContent = '가전이 변경되었습니다. 선택한 질문을 다시 조회하세요.';
+      $('#live-api-result').hidden = true;
+      $('#live-api-result').replaceChildren();
+      $('#live-genrank-btn').disabled = false;
+      $('#live-genrank-retry').hidden = true;
+    }
+  }
+  const liveUrlEl = $('#live-api-url');
+  if (liveUrlEl && selected?.question_slug) {
+    liveUrlEl.textContent = `https://www.genrank.com/api/v2/questions/${encodeURIComponent(selected.question_slug)}/results`;
+  }
   const db = currentDb(), diff = db - room;
   const standards = data.standards;
   const [style, verdict] = db > standards.kr_airborne_night.db ? ['over','40 dB 초과 · 야간 기준선 넘음'] :
@@ -283,15 +306,13 @@ function reminder() {
   $('#toast').textContent = `${start.getUTCMonth()+1}월 ${start.getUTCDate()}일 밤 11시(한국 시간) 일정입니다.`;
 }
 
-function matchAnswer(event) {
-  event.preventDefault();
+function findMentionedAppliances(rawText) {
   const norm = s => s.normalize('NFKC').toLowerCase().replace(/[\s\-_·]+/g,'');
-  const rawText = $('#paste').value;
   const text = norm(rawText);
   const brandKeys = ['lg','엘지','삼성','samsung','파세코','paseco','위닉스','winix','캐리어','carrier','쿠쿠','cuckoo','신일','shinil'];
   const mentionedBrands = brandKeys.filter(b => text.includes(b));
   const shortAlias = new Set(['s10','s11']);
-  const hits = data.appliances.filter(a => {
+  return data.appliances.filter(a => {
     const aliasHit = [a.name,...a.aliases].some(name => {
       const k = norm(name);
       if (shortAlias.has(k)) {
@@ -312,6 +333,12 @@ function matchAnswer(event) {
     }
     return true;
   });
+}
+
+function matchAnswer(event) {
+  event.preventDefault();
+  const rawText = $('#paste').value;
+  const hits = findMentionedAppliances(rawText);
   const cleaned = rawText.replace(/https?:\/\/\S+/gi,' ');
   const hasDb = /(?<![A-Za-z0-9/._-])\d{1,3}(?:\.\d+)?\s*(?:dB\(A\)|dBA|dB|㏈|데시벨)(?![A-Za-z0-9])/i.test(cleaned);
   $('#paste-miss').hidden = hits.length > 0;
@@ -332,13 +359,13 @@ async function refresh(simulate = false) {
   const slow = setTimeout(() => {
     notice.hidden = false;
     $('#notice span').textContent = '최신 자료를 확인하고 있습니다. 먼저 화면의 자료를 이용하세요.';
-  }, 3000);
-  const timeout = setTimeout(() => controller.abort(), 15000);
+  }, 2500);
+  const timeout = setTimeout(() => controller.abort(), 10000);
   try {
     const response = await fetch(new URL('data/quiet_summary.json', base), {signal:controller.signal, cache:'no-cache'});
     if (!response.ok || simulate) throw Error('Unavailable');
     const fresh = await response.json();
-    if (!fresh || !Array.isArray(fresh.appliances) || !Array.isArray(fresh.questions) || !(fresh.total_responses > 0)) {
+    if (!fresh || !Array.isArray(fresh.appliances) || !Array.isArray(fresh.questions) || !((fresh.total ?? fresh.total_responses) > 0)) {
       throw Error('Invalid schema');
     }
     if (JSON.stringify(fresh) !== JSON.stringify(data)) {
@@ -359,6 +386,152 @@ async function refresh(simulate = false) {
     clearTimeout(timeout);
   }
 }
+async function fetchLiveGenRank() {
+  const btn = $('#live-genrank-btn');
+  const retryBtn = $('#live-genrank-retry');
+  const status = $('#live-api-status');
+  const out = $('#live-api-result');
+  const keyInput = $('#genrank-key');
+  if (!btn || !retryBtn || !status || !out) return;
+
+  liveController?.abort();
+  const revision = ++liveRevision;
+  const controller = liveController = new AbortController();
+  const targetSlug = question || selected?.question_slug;
+  liveSlug = targetSlug;
+  const current = () => revision === liveRevision;
+  let timedOut = false;
+
+  const userKey = (keyInput?.value || '').trim();
+  if (keyInput) keyInput.value = '';
+
+  btn.disabled = true;
+  retryBtn.disabled = true;
+  retryBtn.hidden = true;
+  out.hidden = true;
+  out.replaceChildren();
+  status.dataset.state = 'loading';
+  status.textContent = 'GenRank.com API v2에서 최신 답변을 불러오는 중...';
+
+  const slowTimer = setTimeout(() => {
+    if (!current()) return;
+    status.dataset.state = 'slow';
+    status.textContent = '응답이 늦습니다. 저장된 4주 자료를 먼저 이용하세요.';
+  }, 2500);
+  const abortTimer = setTimeout(() => {
+    if (!current()) return;
+    timedOut = true;
+    controller.abort();
+  }, 10000);
+
+  try {
+    const weeks = Array.isArray(data.weeks)
+      ? data.weeks.filter(w => typeof w === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w))
+      : [];
+    const latestWeek = [...weeks].sort().at(-1);
+    if (!targetSlug || !latestWeek) throw Error('API 조회 대상 또는 측정 주차가 없습니다.');
+    const apiUrl = `https://www.genrank.com/api/v2/questions/${encodeURIComponent(targetSlug)}/results?language=ko&week=${encodeURIComponent(latestWeek)}`;
+    const headers = { Accept: 'application/json' };
+    if (userKey) headers.Authorization = `Bearer ${userKey}`;
+    const res = await fetch(apiUrl, { method: 'GET', headers, signal: controller.signal, cache: 'no-store' });
+    if (!current()) return;
+    if (!res.ok) {
+      const label = res.status === 401 || res.status === 403
+        ? `API 인증 필요 (HTTP ${res.status}) — 무료 키 발급(genrank.com/api-key) 후 다시 시도하세요.`
+        : res.status === 429
+          ? '요청 한도 초과 (HTTP 429) — 잠시 후 다시 시도하세요.'
+          : `GenRank API 응답 오류 (HTTP ${res.status}).`;
+      throw Error(label);
+    }
+    let payload;
+    try {
+      payload = await res.json();
+    } catch (e2) {
+      if (e2.name === 'AbortError') throw e2;
+      throw Error('API 응답이 올바른 JSON이 아닙니다.');
+    }
+    if (!current()) return;
+    const rows = [
+      payload?.responses,
+      payload?.results,
+      payload?.data,
+      payload?.data?.responses,
+      payload?.data?.results,
+      payload,
+    ].find(Array.isArray);
+    if (!rows) throw Error('API 응답 구조가 예상과 다릅니다.');
+    if (!rows.length) throw Error('API 해당 주차에 조회된 답변이 없습니다.');
+    const list = rows.filter(item => typeof item?.response_text === 'string' && item.response_text.trim().length > 0);
+    if (!list.length) throw Error('API 답변 본문(response_text)을 찾지 못했습니다.');
+
+    const quietRe = /조용|저소음|무소음|정숙|quiet|silent|low noise/i;
+    const dbRe = /(?<![A-Za-z0-9/._-])\d{1,3}(?:\.\d+)?\s*(?:dB\(A\)|dBA|dB|㏈|데시벨)(?![A-Za-z0-9])/i;
+    let quietCount = 0, noDbCount = 0;
+    const matched = new Map();
+    for (const item of list) {
+      const cleaned = item.response_text.replace(/https?:\/\/\S+/gi, ' ');
+      if (quietRe.test(cleaned)) {
+        quietCount++;
+        if (!dbRe.test(cleaned)) {
+          noDbCount++;
+          for (const a of findMentionedAppliances(cleaned)) matched.set(a.slug, a);
+        }
+      }
+    }
+    status.dataset.state = 'ok';
+    status.textContent = `GenRank API 조회 완료 · 주차 ${latestWeek} · 수신 ${rows.length}건 / 분석 ${list.length}건 · 조용 표현 ${quietCount}건 중 dB 미표기 ${noDbCount}건`;
+
+    const head = document.createElement('strong');
+    head.textContent = `${targetSlug} 실시간 분석 결과`;
+    out.appendChild(head);
+    if (matched.size > 0) {
+      for (const a of matched.values()) {
+        const p = document.createElement('p');
+        p.textContent = `dB 미표기 답변에 등장한 제품: ${a.name} · 별도 근거 취침 ${a.sleep_db} dB / 최대 ${a.max_db} dB`;
+        out.appendChild(p);
+        if (!question) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = `${a.name} 최대 풍량 들어보기`;
+          b.onclick = () => choose(a, 'max');
+          out.appendChild(b);
+        } else {
+          const lk = document.createElement('a');
+          lk.href = new URL(`listen/${a.slug}/?mode=max`, base);
+          lk.textContent = `${a.name} 소리 비교하기`;
+          out.appendChild(lk);
+        }
+      }
+    } else {
+      const p = document.createElement('p');
+      p.textContent = '답변에서 등록된 제품 모델을 확인하지 못했습니다. 같은 질문에 연결된 가전을 비교해 보세요.';
+      out.appendChild(p);
+    }
+    out.hidden = false;
+  } catch (err) {
+    if (!current()) return;
+    status.dataset.state = 'error';
+    const known = /^(API |GenRank API|요청 )/.test(err?.message || '');
+    status.textContent = timedOut
+      ? '10초 응답 시간 초과. 저장 자료로 계속 볼 수 있습니다.'
+      : known
+        ? `${err.message} 저장 자료로 계속 볼 수 있습니다.`
+        : '브라우저 직접 호출이 차단(인증·CORS·네트워크)되었습니다. 저장 자료로 계속 볼 수 있으며, 주간 GitHub Actions가 서버에서 GenRank.com API v2를 호출해 갱신합니다.';
+    retryBtn.hidden = false;
+  } finally {
+    clearTimeout(slowTimer);
+    clearTimeout(abortTimer);
+    if (current()) {
+      liveController = null;
+      btn.disabled = false;
+      retryBtn.disabled = false;
+    }
+  }
+}
+
+$('#live-genrank-btn')?.addEventListener('click', fetchLiveGenRank);
+$('#live-genrank-retry')?.addEventListener('click', fetchLiveGenRank);
+
 if (!question) {
   for (const b of all('[data-room]')) b.onclick = () => { room = +b.dataset.room; render(); };
   for (const b of all('[data-category]')) b.onclick = () => { filter(b.dataset.category); render(); };

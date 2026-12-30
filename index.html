@@ -65,6 +65,16 @@ figure{margin:0;padding:18px 0;border-bottom:1px solid var(--rule)}
 blockquote{font-weight:600;font-size:18px;margin-bottom:6px}
 .link{display:block;text-decoration:none;padding:12px}.link small{display:block}
 #notice{padding:10px;margin-top:10px}#toast:empty{display:none}#toast{margin-top:10px;color:var(--pine)}
+.live-api-controls{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.live-api-controls label{font-size:13px;font-weight:700;color:var(--pine)}
+.live-api-controls input{min-height:44px;padding:8px 10px;background:var(--face);border:1px solid var(--rule);border-radius:8px;font-size:15px;color:#161616;cursor:text}
+.live-api-actions{justify-content:flex-start;gap:8px}
+.live-api-actions button{flex:1 1 auto}
+#live-api-status{margin-top:10px;padding:8px 10px;border-radius:6px;background:#ECFDF5;color:var(--pine)}
+#live-api-status[data-state="slow"],#live-api-status[data-state="loading"]{background:#FFFBEB;color:#92400E}
+#live-api-status[data-state="error"]{background:#FDF2F2;color:var(--red)}
+#live-api-result{margin-top:12px;padding:12px;background:var(--face);border:1px solid var(--rule);border-radius:8px;font-size:14px}
+#live-api-result p{margin-top:6px}
 #sources p,footer p,#matches p{margin-top:12px}
 [hidden]{display:none!important}
 @media(min-width:600px){#categories{grid-template-columns:repeat(6,1fr)}#instrument>section{padding:22px 32px}.group button,table{font-size:16px}.key{font-size:15px}}
@@ -74,7 +84,7 @@ blockquote{font-weight:600;font-size:18px;margin-bottom:6px}
 <body data-root="./" data-slug="" data-question=""><main>
 <header><div class="eyebrow">출처: GenRank.com · 4주 AI 답변 144건 분석<span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
 <aside id="notice" role="status" hidden><span></span> <button id="retry" hidden>다시 시도</button></aside>
-<h1>밤 11시, 틀어도 되나?</h1><p>밤 11시, 원룸·아기방에서 가전 결제 직전이나 처음 틀기 전에 엽니다. AI가 "조용하다"고 추천한 가전을 내 방 소음 위에 직접 들어 보세요.</p><p id="lead">4주 AI 답변 144건 중 81건이 "조용·저소음·정숙"을 직접 적었고, 그중 60건에는 dB 숫자가 없었습니다.</p></header><div id="instrument">
+<h1>밤 11시, 틀어도 되나?</h1><p>밤 11시, 원룸·아기방에서 가전 결제 직전이나 처음 틀기 전에 엽니다. AI가 "조용하다"고 추천한 가전을 내 방 소음 위에 직접 들어 보세요.</p><p id="lead">4주 AI 답변 144건 중 81건이 "조용·저소음·정숙"을 직접 적었고, 그중 60건에는 dB 숫자가 없었습니다. · <a href="#live-api-box">API 실시간 확인 ↓</a></p></header><div id="instrument">
     <section id="meter-box"><div id="settings">LG 휘센 제습기 DQ203PECA · 취침모드</div><svg id="meter-dial" viewBox="0 0 320 170" role="img" aria-label="15~65 dB 소음 눈금" text-anchor="middle" dominant-baseline="central">
     <path d="M12 157A148 148 0 0 1 308 157" fill="none" stroke="#D6CFC2" stroke-width="3"/>
     <path d="M160 9A148 148 0 0 1 308 157" fill="none" stroke="#B91C1C" stroke-width="3"/>
@@ -98,7 +108,17 @@ blockquote{font-weight:600;font-size:18px;margin-bottom:6px}
     <section id="share-box"><button class="wide primary" id="share">룸메이트·가족에게 이 소리 보내기</button>
     <p id="toast" role="status"></p><a id="shared" hidden>소리 카드 열기</a>
     <button class="wide" id="calendar">다음 밤 11시 다시 듣기 (.ics)</button>
-    <p class="fine">매주 월요일 오전(한국 시간) GitHub Actions 자동 갱신 예정입니다.</p></section></div><details id="paste-box"><summary>내가 받은 AI 답변에서 가전 찾기</summary>
+    <p class="fine">매주 월요일 오전(한국 시간) GitHub Actions 자동 갱신 예정입니다.</p></section></div><article id="live-api-box"><h2>GenRank.com API 실시간 확인</h2>
+<p class="fine">브라우저에서 <code id="live-api-url">https://www.genrank.com/api/v2/questions/home-air-best-humidity/results</code>를 직접 조회해 ‘조용·저소음’ 표현과 dB 숫자 누락을 바로 분석합니다. 키는 <a href="https://www.genrank.com/api-key">GenRank 무료 발급</a> 후 입력할 수 있으며, 인증 요청 헤더에만 사용하고 입력란과 저장소에는 남기지 않습니다.</p>
+<div class="live-api-controls">
+<label for="genrank-key">GenRank API 키 (무료 계정 발급)</label>
+<input id="genrank-key" type="password" autocomplete="off" spellcheck="false" placeholder="선택 입력 (비워 두면 오류 복구 확인)">
+<div class="row live-api-actions">
+<button type="button" class="primary" id="live-genrank-btn">최신 GenRank.com API 확인</button>
+<button type="button" id="live-genrank-retry" hidden>다시 시도</button>
+</div></div>
+<p id="live-api-status" role="status" aria-live="polite" class="fine">대기 중 · 응답 실패·지연 시 아래 4주 검증 자료로 계속 볼 수 있습니다.</p>
+<div id="live-api-result" hidden></div></article><details id="paste-box"><summary>내가 받은 AI 답변에서 가전 찾기</summary>
 <form><label for="paste">답변을 붙여 넣으세요. 이 기기에서만 확인합니다.</label><textarea id="paste" rows="4" required></textarea>
 <button class="wide primary" type="submit">가전과 dB 표기 찾기</button></form><div role="status" id="matches"></div>
 <p id="paste-miss" role="status" hidden>일치하는 제품이 없습니다. 제습기, 에어컨, 공기청정기, 서큘레이터, 식기세척기의 브랜드와 모델명을 함께 넣어 보세요.</p></details><article id="findings"><h2>조용하다는 말에 숫자가 붙었을까?</h2><p class="fine">이 묶음 144건 중 소음·야간 관련어 109건, 그중 ‘조용·저소음·무소음·정숙’ 직접 표현 81건, 그중 dB 숫자 표기 미검출 60건입니다. 경고는 부정·예방 문맥을 제외한 지정 경고어 일치 수입니다.</p><table><thead><tr><th scope="col">질문 · 원문</th><th>답변</th><th>조용</th><th>dB</th><th>경고</th></tr></thead><tbody><tr><th scope="row"><a href="./q/home-appliances-major-best-dishwasher/">식기세척기</a> <a href="https://www.genrank.com/ko-kr/q/home-appliances-major-best-dishwasher" aria-label="식기세척기 원문">↗</a></th><td class="">24</td><td class="">4</td><td class="hot">0</td><td class="hot">0</td></tr><tr><th scope="row"><a href="./q/home-air-best-fan/">선풍기·서큘레이터</a> <a href="https://www.genrank.com/ko-kr/q/home-air-best-fan" aria-label="선풍기·서큘레이터 원문">↗</a></th><td class="">24</td><td class="hot">20</td><td class="">5</td><td class="">1</td></tr><tr><th scope="row"><a href="./q/home-air-best-humidity/">제습기·습도 관리</a> <a href="https://www.genrank.com/ko-kr/q/home-air-best-humidity" aria-label="제습기·습도 관리 원문">↗</a></th><td class="">24</td><td class="">18</td><td class="">4</td><td class="">5</td></tr><tr><th scope="row"><a href="./q/home-air-best-portable/">창문형 에어컨</a> <a href="https://www.genrank.com/ko-kr/q/home-air-best-portable" aria-label="창문형 에어컨 원문">↗</a></th><td class="">24</td><td class="">17</td><td class="">8</td><td class="">2</td></tr><tr><th scope="row"><a href="./q/air-purifiers-offer-value-money-ko/">가성비 공기청정기</a> <a href="https://www.genrank.com/ko-kr/q/air-purifiers-offer-value-money-ko" aria-label="가성비 공기청정기 원문">↗</a></th><td class="">24</td><td class="">12</td><td class="">5</td><td class="">1</td></tr><tr><th scope="row"><a href="./q/home-appliances-major-transactional-air-conditioner/">원룸 벽걸이 에어컨</a> <a href="https://www.genrank.com/ko-kr/q/home-appliances-major-transactional-air-conditioner" aria-label="원룸 벽걸이 에어컨 원문">↗</a></th><td class="">24</td><td class="">10</td><td class="">4</td><td class="">1</td></tr></tbody></table><h3>AI별 답변 수</h3><table><thead><tr><th scope="col">AI 엔진</th><th>답변</th><th>조용</th><th>dB</th><th>경고</th></tr></thead><tbody><tr><th scope="row">Claude Haiku 5.5</th><td class="">24</td><td class="">15</td><td class="">13</td><td class="">3</td></tr><tr><th scope="row">Gemini 3.5 Flash-Lite</th><td class="">24</td><td class="">13</td><td class="">0</td><td class="">3</td></tr><tr><th scope="row">GPT-6 Luna</th><td class="">24</td><td class="">3</td><td class="">0</td><td class="">0</td></tr><tr><th scope="row">Google AI Overview</th><td class="">24</td><td class="">17</td><td class="">2</td><td class="">3</td></tr><tr><th scope="row">Naver AI Mode</th><td class="">24</td><td class="">17</td><td class="">3</td><td class="">0</td></tr><tr><th scope="row">Naver AI Overview</th><td class="">24</td><td class="">16</td><td class="">8</td><td class="">1</td></tr></tbody></table></article><article id="quotes"><h2>dB 없이 쓴 답변 원문</h2><figure><blockquote>“야간 코스가 있어 밤에 돌릴 때 조용한 코스를 찾을 때 살펴볼 만합니다.”</blockquote><figcaption>Naver AI Mode · 2026-12-27 · 식기세척기</figcaption></figure><figure><blockquote>“조용한 침실용을 우선한다면 루메나 FAN GRANDE 2도 후보예요.”</blockquote><figcaption>GPT-6 Luna · 2026-12-06 · 선풍기·서큘레이터</figcaption></figure><figure><blockquote>“조용하게 작동하는 저소음 모드와 AI 절약 모드가 잘 되어 있어 침실이나 방에 두고 쓰기 좋습니다.”</blockquote><figcaption>Gemini 3.5 Flash-Lite · 2026-12-13 · 제습기·습도 관리</figcaption></figure><figure><blockquote>“조용 모드와 타이머를 지원하며, 풍량은 18단계로 세밀하게 조절할 수 있습니다.”</blockquote><figcaption>Naver AI Mode · 2026-12-20 · 창문형 에어컨</figcaption></figure></article>

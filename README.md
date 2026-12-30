@@ -9,6 +9,11 @@
 - 예시 질문 리포트(식기세척기 `dB 0건 · 경고 0건`): https://aioadaa.github.io/genrank-audit-lens/q/home-appliances-major-best-dishwasher/
 - 휴대폰 브라우저 실측 검증 기록: [docs/phone.md](docs/phone.md)
 
+**심사위원용 — GenRank.com API 실시간 연동 확인 (v8.1)**:
+1. [실시간 API 확인 섹션 열기](https://aioadaa.github.io/genrank-audit-lens/#live-api-box) (`app.js` → `fetchLiveGenRank()`).
+2. 무료 발급한 키(`https://www.genrank.com/api-key`)를 입력하거나 비워 둔 채 **[최신 GenRank.com API 확인]** 클릭 (`GET https://www.genrank.com/api/v2/questions/{slug}/results?language=ko&week=2026-12-27`).
+3. 지연(`2.5s`)·타임아웃(`10s`)·인증/CORS 오류 시 `[다시 시도]`와 4주 검증 자료 폴백이 동작하며, 성공 응답 시 `response_text`의 조용 표현·dB 누락·등장 제품을 바로 분석해 해당 가전 소리 비교 버튼으로 연결합니다. (입력 키는 인증 헤더에만 사용하고 저장하지 않으며 입력란을 즉시 비웁니다.)
+
 **30초 확인 순서**:
 1. 첫 화면에서 `아기방 26 dB`·`밤 11시 원룸 30 dB`·`도로변 거실 38 dB` 중 하나를 고르거나 `[내 방 조용한 정도 재기]`를 누릅니다.
 2. 가전(`신일 제습기 SDH-DY20T`)을 고르고 `[실사용·최대풍량]`을 누르면 `57 dB` 예시음과 함께 설치 방식이 같은 더 조용한 대안(`최대 풍량 비교: 신일 57 dB → LG 50 dB`)이 뜹니다.
@@ -58,6 +63,7 @@
 | 단계 / 경로 | 위치 | 역할 및 연결 링크 |
 |---|---|---|
 | `GET /api/v2/runs?language=ko` | `scripts/fetch_quiet_data.py:205` | 최근 완료 측정 주차 4개(`2026-12-06 ~ 12-27`) 조회 |
+| `GET /api/v2/questions/{slug}/results?language=ko&week={wk}` | `app.js` (`fetchLiveGenRank`) | 브라우저 실시간 조회 버튼 — 입력 키는 메모리 전용, 로딩·지연(`2.5s`)·타임아웃(`10s`)·오류 재시도 포함 |
 | `GET /api/v2/questions/{slug}/results?language=ko&week={wk}` | `scripts/fetch_quiet_data.py:227` | 6개 질문×4주 = `144건` `response_text`, `model_id`, `entities` 수집 |
 | 정규식 필터·집계·인용 추출 | `scripts/analyze_noise.py:1` | 조용 표현(`81`), 엄격 dB 정규식(`26`), 경고어(`10`), 설치 방식별 대안 계산 |
 | 정적 SSR + 인라인 CSS 생성 | `scripts/build_site.py:1` | 24개 페이지(`index.html`, `listen/` 17, `q/` 6), `quiet_summary.json`, `og-image.png` |
