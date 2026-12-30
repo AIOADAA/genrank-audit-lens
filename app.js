@@ -1,248 +1,382 @@
-(() => {
-  'use strict';
-  const $ = id => document.getElementById(id);
-  const {week, generated_at, source_xray} = JSON.parse($('data').textContent);
-  const {domains, detective_rounds: rounds} = source_xray;
-  const origin = 'https://www.genrank.com/ko-kr/';
-  const catUrl = cat => origin + 'c/' + encodeURIComponent(cat.key);
-  const count = n => n.toLocaleString('ko-KR');
-  const fmtPct = (n, total) => {
-    if (!total) return '0.0%';
-    const raw = (100 * n) / total;
-    return n > 0 && raw < 0.05 ? '<0.1%' : raw.toFixed(1) + '%';
-  };
-  function node(tag, text = '', cls = '') {
-    const el = document.createElement(tag);
-    el.textContent = text;
-    el.className = cls;
-    return el;
-  }
-  function link(text, href) {
-    const a = node('a', text + ' ↗');
-    a.href = href;
-    return a;
-  }
-  function button(text, click) {
-    const b = node('button', text);
-    b.onclick = click;
-    return b;
-  }
-  function read(key, fallback) {
-    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
-    catch { return fallback; }
-  }
-  function store(key, data) {
-    try { localStorage.setItem(key, JSON.stringify(data)); }
-    catch { toast('브라우저 저장이 꺼져 있어 이번 화면에서만 유지됩니다.'); }
-  }
-  let timer;
-  function toast(text) {
-    clearTimeout(timer);
-    $('toast').textContent = text;
-    timer = setTimeout(() => $('toast').replaceChildren(), 2800);
-  }
-  async function copy(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast('복사했습니다.');
-    } catch { window.prompt('전체 선택 후 복사하세요.', text); }
-  }
-  function download(name, blob) {
-    const a = node('a');
-    a.download = name;
-    a.href = URL.createObjectURL(blob);
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  }
+'use strict';
+const $ = selector => document.querySelector(selector);
+const all = selector => [...document.querySelectorAll(selector)];
+const {root, slug, question} = document.body.dataset;
+const base = new URL(root, location.href);
+const query = new URLSearchParams(location.search);
+let data = JSON.parse($('#initial-data').textContent);
 
-  function kit(inputHost, statKey, data) {
-    const blind = data?.per_model.filter(m => m.responses === 0).map(m => m.label) || [];
-    const cats = data?.categories || [];
-    const chatBlind = data?.per_model.filter(m => /^(openai|anthropic|google)\//.test(m.model_id) && m.responses === 0).length === 3;
-    const status = data?.scope !== 'global' ? 'AI별 측정값 없음' : `미관측: ${blind.join(', ') || '없음'}`;
-    const basis = statKey && statKey !== inputHost ? ` (${statKey} 통계 기준)` : '';
-    $('kit-host').textContent = `${inputHost}${basis} · ${status}`;
-    $('tasks').replaceChildren(...[
-      chatBlind ? 'GPT·Claude·Gemini 측정 답변에서 인용이 관측되지 않았습니다. 포털 밖 공식 사이트에도 제목과 원문을 구조화한 HTML로 게시하세요.' :
-        `${inputHost}의 대표 문서에 저자, 갱신일과 원본 URL을 표시하세요.`,
-      data?.exclusive_model ? `이번 주 6곳 중 ${data.exclusive_model}에서만 관측됐습니다. 다른 검색 경로에서도 원문을 찾도록 사이트맵과 내부 링크를 점검하세요.` :
-        blind.length ? `${blind.join(', ')}의 크롤러 허용 정책과 공개 문서 접근성을 확인하세요.` : 'robots.txt와 실제 문서 응답 상태를 확인하세요.',
-      cats.length ? `${cats.map(c => c.name_ko).join(', ')} 분야의 인용 문서를 아래 링크에서 확인하고 관련 질문에 대한 근거를 보강하세요.` : '대표 질문과 출처 URL을 기록해 다음 주에도 확인하세요.'
-    ].map(text => node('li', text)));
-    $('template').value = [
-      `# ${inputHost}`, '', '> 사이트의 목적과 대상 독자를 직접 입력하세요.', '', '## 주요 문서',
-      '- 실제 공개 확인된 홈·대표 문서 URL을 `- [제목](https://...): 한 줄 설명` 형식으로 추가하세요.', '',
-      `## Reference`, `- [GenRank.com 홈](${origin}): ${week}${basis} · ${status}`,
-      ...cats.map(c => `- [${c.name_ko}](${catUrl(c)}): 분야별 인용 출처`)
-    ].join('\n');
+// Centre frequency, resonance, modulation rate and depth. Filter offline so
+// each loop can be RMS-matched before applying the mode's relative level.
+const spectra = {
+  room: [340, .55, .25, .03], compressor_hum: [112, 4, 1.5, .09],
+  window_ac: [176, 2.6, 2.25, .12], portable_ac: [138, 3, 3.5, .15],
+  gentle_air: [450, .65, .25, .05], airflow_soft: [730, .7, .5, .06],
+  airflow_bright: [1250, .8, .75, .07], fan_blade: [560, 1.1, 12, .17],
+  water_swish: [950, 1.4, .5, .43]
+};
+class QuietAudioEngine {
+  cache = new Map();
+  revision = 0;
+  context() {
+    return this.ctx ??= new AudioContext();
   }
-  $('copy-kit').onclick = () => copy($('template').value);
-  $('save-kit').onclick = () => download('llms.txt', new Blob([$('template').value], {type:'text/plain;charset=utf-8'}));
-  $('copy-bookmark').onclick = () => copy($('bookmarklet-link').getAttribute('href'));
-  $('bookmarklet-link').onclick = event => {
-    event.preventDefault();
-    toast('북마크바로 끌어 놓거나 코드를 복사하세요.');
-  };
-
-  const historyKey = 'gxray_history_v7';
-  let recent = read(historyKey, []);
-  function scan(input, remember = true) {
-    let host;
-    try {
-      const value = input.trim();
-      const url = new URL(/^https?:\/\//i.test(value) ? value : 'https://' + value);
-      host = url.hostname.toLowerCase().replace(/^www\./, '').replace(/\.+$/, '');
-      if (!host.includes('.') || url.username || url.password || !/^[a-z0-9.-]+$/.test(host)) throw Error();
-    } catch { toast('도메인 또는 웹 주소를 확인하세요.'); return; }
-    let key = host;
-    while (key && !Object.hasOwn(domains, key)) key = key.split('.').slice(1).join('.');
-    const data = domains[key];
-    $('domain').value = host;
-    $('host').textContent = host + (key && key !== host ? ` · ${key} 기준` : '');
-    for (const b of document.querySelectorAll('[data-domain]')) {
-      b.setAttribute('aria-pressed', String(b.dataset.domain === key));
+  async noise(profile, high) {
+    const rate = this.ctx.sampleRate;
+    const offline = new OfflineAudioContext(1, 4 * rate, rate);
+    const source = offline.createBufferSource();
+    source.buffer = offline.createBuffer(1, 4 * rate, rate);
+    const samples = source.buffer.getChannelData(0);
+    const [hz, q, speed, depth] = spectra[profile];
+    let brown = 0, slow = 0, middle = 0, fast = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const white = Math.random() * 2 - 1;
+      brown = brown * .992 + white * .025;
+      slow = slow * .99765 + white * .099046;
+      middle = middle * .963 + white * .2965164;
+      fast = fast * .57 + white * 1.0526913;
+      const pink = (slow + middle + fast + white * .1848) * .1;
+      samples[i] = pink + brown * (hz < 200 ? 1.5 : .22);
     }
-    const summary = $('summary'), meters = $('meters');
-    summary.replaceChildren(node('small', key || host));
-    meters.replaceChildren();
-    if (data?.scope === 'global') {
-      summary.append(node('strong', `6곳 중 ${6-data.blind_models}곳 인용`),
-        node('b', `미관측 ${data.blind_models}곳`, data.blind_models ? 'blind' : 'allow'));
-      if (data.self_loop) summary.append(node('b', '자기 인용 루프 관측', 'loop'));
-      if (data.exclusive_model) summary.append(node('b', `이번 주 ${data.exclusive_model}에서만 관측`, 'seen'));
-      for (const m of [...data.per_model].sort((a,b) => b.responses/Math.max(1,b.answers) - a.responses/Math.max(1,a.answers))) {
-        const row = node('div', '', 'measure ' + (m.responses ? 'seen' : 'blind'));
-        const track = node('i'), bar = node('u');
-        bar.style.width = (m.responses && m.rate_pct === 0 ? 0.8 : m.rate_pct) + '%';
-        track.append(bar);
-        row.append(node('span', m.label), node('b', `${count(m.responses)} / ${count(m.answers)} · ${fmtPct(m.responses, m.answers)}`), track);
-        meters.append(row);
-      }
-    } else {
-      summary.append(node('strong', data ? `분야 합산 ${count(data.total_responses)}건` : '집계 범위 밖'));
-      meters.append(node('p', data ? '분야별 상위 출처에만 포함됩니다. AI별 인용률은 제공되지 않습니다.' : '이번 주 상위 출처 목록에 없습니다. 인용이 0건이라는 뜻은 아닙니다.'));
+    const eq = offline.createBiquadFilter();
+    eq.type = 'bandpass';
+    eq.frequency.value = hz * (high ? 1.28 : 1);
+    eq.Q.value = q;
+    const air = offline.createBiquadFilter();
+    air.type = 'lowpass';
+    air.frequency.value = high ? 2400 : 1200;
+    const mix = offline.createGain();
+    mix.gain.value = high ? .21 : .11;
+    source.connect(eq).connect(offline.destination);
+    source.connect(air).connect(mix).connect(offline.destination);
+    source.start();
+    const buffer = await offline.startRendering();
+    const x = buffer.getChannelData(0);
+    let power = 0, peak = 0;
+    for (let i = 0; i < x.length; i++) {
+      const phase = 2 * Math.PI * i / rate;
+      const envelope = 1 + depth * Math.cos(speed * phase) + depth * .32 * Math.cos(.75 * phase);
+      x[i] *= envelope * Math.min(1, i / 128, (x.length - i - 1) / 128);
+      power += x[i] ** 2;
+      peak = Math.max(peak, Math.abs(x[i]));
     }
-    const cats = data?.categories || [];
-    $('links').replaceChildren(link('GenRank.com 홈', origin), ...cats.map(c => link(c.name_ko, catUrl(c))));
-    kit(host, key, data);
-    if (remember) {
-      recent = [host, ...recent.filter(h => h !== host)].slice(0, 5);
-      store(historyKey, recent);
-    }
-    $('history').replaceChildren(...recent.map(h => button(h, () => scan(h))));
-    if (recent.length) $('history').prepend(node('small', '최근'));
+    const scale = Math.min(.14 / Math.sqrt(power / x.length), 1 / peak);
+    for (let i = 0; i < x.length; i++) x[i] *= scale;
+    return buffer;
   }
-  document.querySelectorAll('[data-domain]').forEach(b => b.onclick = () => scan(b.dataset.domain));
-  $('scan').onsubmit = e => { e.preventDefault(); scan($('domain').value); };
-  scan(recent[0] || 'blog.naver.com', false);
+  fade() {
+    if (!this.voice) return;
+    const {source, gain} = this.voice;
+    gain.gain.setTargetAtTime(0, this.ctx.currentTime, .025);
+    source.stop(this.ctx.currentTime + .25);
+    this.voice = null;
+  }
+  stop() {
+    this.revision++;
+    this.fade();
+  }
+  volume() {
+    const ceiling = Math.min(.35, Number($('#volume').value) / 100);
+    // Fixed reference keeps the same appliance at the same level across A/B/C.
+    const level = ceiling * 2 ** ((currentDb() - 65) / 10);
+    this.voice?.gain.gain.setTargetAtTime(level, this.ctx.currentTime, .035);
+  }
+  async play() {
+    const revision = ++this.revision;
+    const ctx = this.context();
+    await ctx.resume();
+    const profile = mode === 'room' ? 'room' : selected.acoustic_profile;
+    const key = `${profile}:${mode}`;
+    if (!this.cache.has(key)) this.cache.set(key, this.noise(profile, mode === 'max'));
+    const buffer = await this.cache.get(key);
+    if (revision !== this.revision) return;
+    this.fade();
+    const source = ctx.createBufferSource(), gain = ctx.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    gain.gain.value = 0;
+    source.connect(gain).connect(ctx.destination);
+    this.voice = {source, gain};
+    this.volume();
+    source.start();
+  }
+}
 
-  const gameKey = 'gxray_detective_v7';
-  const weeks = read(gameKey, {});
-  const state = weeks[week] ??= {answers: [], score: 0, streak: 0};
-  const game = $('game');
-  function play(i) {
-    const round = rounds[i];
-    const selected = state.answers[i];
-    const locked = selected !== undefined;
-    game.replaceChildren(node('p', `${week} · ${i+1} / ${rounds.length} · ${state.score}점 · ${state.streak}주 연속 완료`), node('h3', round.question));
-    const choices = node('div', '', 'actions');
-    round.choices.forEach((choice, j) => {
-      const option = button(choice, () => {
-        if (state.answers.length !== i) return;
-        state.answers.push(j);
-        if (j === round.answer_index) state.score++;
-        if (state.answers.length === rounds.length) {
-          const prev = new Date(Date.parse(week) - 7 * 86400000).toISOString().slice(0,10);
-          state.streak = 1 + (weeks[prev]?.streak || 0);
-        }
-        store(gameKey, weeks);
-        play(i);
-      });
-      option.disabled = locked;
-      option.setAttribute('aria-pressed', String(selected === j));
-      if (locked && j === round.answer_index) option.className = 'correct';
-      choices.append(option);
+const audio = new QuietAudioEngine();
+const key = 'quiet11_v8';
+let saved;
+try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
+const find = id => data.appliances.find(a => a.slug === id);
+let selected = find(slug || saved?.slug) || data.appliances[0];
+const valid = n => Number.isInteger(n) && n >= 22 && n <= 65;
+const requested = Number(query.get('room'));
+let room = valid(requested) ? requested : valid(saved?.room) ? saved.room : data.reference_db;
+const comparisons = Array.isArray(saved?.history) ? saved.history.slice(-19) : [];
+const validMode = m => m === 'room' || m === 'sleep' || m === 'max';
+const requestedMode = query.get('mode');
+let mode = validMode(requestedMode) ? requestedMode : validMode(saved?.mode) ? saved.mode : 'sleep';
+let playing = false, measuring = false;
+const labels = {room:'내 방 배경음', sleep:'취침모드', max:'실사용·최대풍량'};
+const currentDb = () => mode === 'room' ? room : selected[mode + '_db'];
+const shareUrl = () => new URL(`listen/${selected.slug}/?room=${room}&mode=${mode}`, base).href;
+
+function render(record = true) {
+  const db = currentDb(), diff = db - room;
+  const standards = data.standards;
+  const [style, verdict] = db > standards.kr_airborne_night.db ? ['over','40 dB 초과 · 야간 기준선 넘음'] :
+    db > standards.who_bedroom_night.db ? ['warn','30 초과~40 이하 · 밤 11시 주의'] : ['safe','30 dB 이하 · 수면 권장선 안'];
+  $('#needle').style.transform = `rotate(${(db - 40) * 3.6}deg)`;
+  $('#db').textContent = db;
+  $('#verdict').className = style;
+  $('#verdict').textContent = verdict;
+  $('#settings').textContent = mode === 'room' ? labels.room : `${selected.name} · ${labels[mode]}`;
+  $('#delta').textContent = `내 방 대비 ${diff > 0 ? '+' : ''}${diff} dB · 체감 약 ${(2 ** (diff / 10)).toFixed(1)}배`;
+  $('#baseline').textContent = room + ' dB';
+  for (const b of all('[data-room]')) b.setAttribute('aria-pressed', +b.dataset.room === room);
+  for (const b of all('[data-mode]')) {
+    const m = b.dataset.mode;
+    b.setAttribute('aria-pressed', m === mode && playing);
+    b.querySelector('strong').textContent = (m === 'room' ? room : selected[m+'_db']) + ' dB';
+  }
+  $('#appliance').value = selected.slug;
+  if (slug) {
+    $('h1').textContent = selected.name;
+    document.title = `${selected.name} | 밤 11시, 틀어도 되나?`;
+    try { history.replaceState(null, '', shareUrl()); } catch {}
+    $('#related').href = new URL(`q/${selected.question_slug}/`,base);
+    $('#original').href = `https://www.genrank.com/ko-kr/q/${selected.question_slug}`;
+    $('#brand').href = `https://www.genrank.com/ko-kr/e/${encodeURIComponent(selected.genrank_entity_slug)}`;
+    $('#brand').textContent = selected.brand + ' 정보';
+  }
+  $('#evidence').textContent = selected.evidence_label;
+  $('#evidence').href = selected.source_url;
+  $('#note').textContent = `취침 ${selected.sleep_db} dB · ${selected.sleep_db_note} / 최대 ${selected.max_db} dB · ${selected.max_db_note}`;
+  const gm = $('#genrank-meta');
+  if (gm) {
+    gm.textContent = `4주 질문 답 ${selected.genrank_total}건 중 브랜드 언급 ${selected.genrank_mentions}건 · 답 전체에 dB 미표기 ${selected.genrank_no_db}건 (`;
+    const aq = document.createElement('a');
+    aq.id = 'meta-q';
+    aq.href = `https://www.genrank.com/ko-kr/q/${selected.question_slug}`;
+    aq.textContent = '질문 ↗';
+    const ae = document.createElement('a');
+    ae.id = 'meta-e';
+    ae.href = `https://www.genrank.com/ko-kr/e/${encodeURIComponent(selected.genrank_entity_slug)}`;
+    ae.textContent = '브랜드 ↗';
+    gm.append(aq, ' · ', ae, ')');
+  }
+  const compareMode = mode === 'room' ? 'max' : mode;
+  const alt = find(selected[compareMode].quieter);
+  $('#alternative').hidden = !alt;
+  if (alt) {
+    const short = a => `${a.name.split(' ')[0]} ${a[compareMode+'_db']} dB`;
+    const mLabel = compareMode === 'max' ? '최대 풍량 비교' : '취침모드 비교';
+    $('#alternative').textContent = `${mLabel}: ${short(selected)} → ${short(alt)}`;
+    $('#alternative').onclick = () => choose(alt, compareMode);
+  }
+  $('#playing').textContent = playing ? `${labels[mode]} · ${verdict}` : '눌러서 소리 비교하기';
+  $('#playing').className = playing && style === 'over' ? 'hot' : '';
+  if (!record) return;
+  $('#toast').textContent = '';
+  $('#shared').hidden = true;
+  const state = {slug:selected.slug, room, mode};
+  comparisons.push(state);
+  if (comparisons.length > 20) comparisons.shift();
+  try { localStorage.setItem(key, JSON.stringify({...state, history:comparisons})); } catch {}
+  if (playing) audio.play().catch(() => stop('오디오를 재생할 수 없습니다. 브라우저 설정을 확인하세요.'));
+}
+function stop(message = '재생 정지') {
+  playing = false;
+  audio.stop();
+  render(false);
+  $('#playing').textContent = message;
+}
+function filter(category) {
+  for (const b of all('[data-category]')) b.setAttribute('aria-pressed', b.dataset.category === category);
+  const options = data.appliances.filter(a => category === 'all' || category === a.category);
+  $('#appliance').replaceChildren(...options.map(a => new Option(a.name, a.slug)));
+  if (!options.includes(selected)) selected = options[0];
+}
+function choose(a, m) {
+  if (measuring) return;
+  selected = a;
+  mode = m;
+  playing = true;
+  filter('all');
+  render();
+  $('#meter-box').scrollIntoView();
+}
+
+async function measure() {
+  stop();
+  measuring = true;
+  let stream, analyser, source;
+  const status = $('#mic-status');
+  $('#mic').disabled = true;
+  for (const b of all('[data-mode], #alternative, #matches button')) b.disabled = true;
+  status.textContent = '마이크 접근을 허용해 주세요.';
+  try {
+    const ctx = audio.context();
+    await ctx.resume();
+    stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    source = ctx.createMediaStreamSource(stream);
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    source.connect(analyser);
+    const frame = new Float32Array(analyser.fftSize);
+    let power = 0, samples = 0;
+    status.textContent = '3초간 측정 중입니다. 잠시 조용히 해 주세요.';
+    await new Promise(resolve => {
+      const timer = setInterval(() => {
+        analyser.getFloatTimeDomainData(frame);
+        for (const x of frame) power += x*x;
+        samples += frame.length;
+      }, 45);
+      setTimeout(() => { clearInterval(timer); resolve(); }, 3000);
     });
-    game.append(choices);
-    if (!locked) return;
-    const right = selected === round.answer_index;
-    game.append(node('p', (right ? '정답! ' : `정답은 ${round.choices[round.answer_index]}입니다. `) + round.explanation, right ? 'allow' : 'blind'), link(round.source_label || 'GenRank.com 홈', round.genrank_url));
-    if (i+1 < rounds.length) game.append(button('다음 문제', () => play(i+1)));
-    else $('finish').hidden = false;
+    if (!samples || !power) throw Error('No signal');
+    room = Math.min(65, Math.max(22, Math.round(90 + 20 * Math.log10(Math.sqrt(power/samples)))));
+    status.textContent = `내 방 약 ${room} dB · 기기별 보정 없이 RMS에 임의 기준을 적용한 상대값입니다.`;
+    render();
+  } catch {
+    status.textContent = '마이크를 사용할 수 없습니다. 위에서 방을 선택해 주세요.';
+  } finally {
+    measuring = false;
+    stream?.getTracks().forEach(t => t.stop());
+    source?.disconnect();
+    analyser?.disconnect();
+    $('#mic').disabled = false;
+    for (const b of all('[data-mode], #alternative, #matches button')) b.disabled = false;
   }
-  play(Math.max(0, state.answers.length-1));
-  const shareText = () => `AI 출처 탐정 카드 · ${week} · ${state.score}/${rounds.length}점 · ${state.streak}주 연속 완료\n${document.querySelector('link[rel=canonical]').href}#detective`;
-  $('copy-share').onclick = () => copy(shareText());
-  $('share').onclick = async () => {
-    if (!navigator.share) return copy(shareText());
-    try { await navigator.share({text: shareText()}); }
-    catch (e) { if (e.name !== 'AbortError') copy(shareText()); }
-  };
-  $('png').onclick = () => {
-    const canvas = node('canvas');
-    canvas.width = canvas.height = 1080;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#FAF8F4';
-    ctx.fillRect(0,0,1080,1080);
-    function line(text, y, size, color = '#141619') {
-      ctx.font = `bold ${size}px "Malgun Gothic", sans-serif`;
-      ctx.fillStyle = color;
-      ctx.fillText(text, 80, y, 920);
-    }
-    line(`Source X-Ray v7.0   /   ${week}`, 125, 40, '#1D4ED8');
-    line('AI 출처 탐정 카드', 275, 90);
-    line(`${state.score} / ${rounds.length}`, 580, 255, '#1D4ED8');
-    line(`${state.streak}주 연속 완료`, 700, 58);
-    line(rounds[0].question, 855, 40);
-    line(`GenRank.com   ·   ${rounds[0].explanation}`, 950, 35);
-    canvas.toBlob(blob => download(`xray-${week}.png`, blob));
-  };
-  $('btn-download-ics').onclick = () => {
-    const stamp = date => date.toISOString().replace(/[-:]/g,'').replace(/\.\d+Z$/, 'Z');
-    const monday = new Date();
-    monday.setUTCHours(3, 15, 0, 0);
-    monday.setUTCDate(monday.getUTCDate() + (8-monday.getUTCDay())%7);
-    if (monday <= new Date()) monday.setUTCDate(monday.getUTCDate()+7);
-    const event = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Source X-Ray//KO','BEGIN:VEVENT',
-      'UID:weekly@aioadaa.github.io', 'DTSTAMP:'+stamp(new Date()), 'DTSTART:'+stamp(monday),
-      'DURATION:PT5M','RRULE:FREQ=WEEKLY;BYDAY=MO','SUMMARY:GenRank 주간 AI 출처 추리',
-      'URL:'+document.querySelector('link[rel=canonical]').href+'#detective',
-      'BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY','DESCRIPTION:AI 출처 추리','END:VALARM',
-      'END:VEVENT','END:VCALENDAR',''].join('\r\n');
-    download('xray.ics', new Blob([event], {type:'text/calendar;charset=utf-8'}));
-  };
+}
 
-  const search = $('split-search');
-  function filter() {
-    let visible = 0;
-    for (const row of $('split-tbody').rows) {
-      row.hidden = !row.cells[0].textContent.toLowerCase().includes(search.value.trim().toLowerCase());
-      if (!row.hidden) visible++;
-    }
-    $('split-count').value = `${visible}개 분야`;
-    $('split-empty').hidden = visible > 0;
+async function share() {
+  const url = shareUrl();
+  $('#shared').href = url;
+  $('#shared').hidden = false;
+  try {
+    await navigator.clipboard.writeText(url);
+    $('#toast').textContent = '소리 카드 주소를 복사했습니다. 대화창에 붙여 넣으세요.';
+  } catch {
+    $('#toast').textContent = '아래 링크를 길게 눌러 복사해 주세요.';
   }
-  search.oninput = filter;
-  $('split-reset-btn').onclick = () => { search.value = ''; filter(); search.focus(); };
-  filter();
-  async function refresh() {
-    $('btn-refresh-now').disabled = true;
-    $('snapshot-loading-banner').hidden = false;
-    $('snapshot-error-banner').hidden = true;
-    try {
-      const response = await fetch('data/snapshot.json', {cache:'no-store', signal:AbortSignal.timeout(10000)});
-      if (!response.ok) throw Error();
-      const data = await response.json();
-      if (!data.global_sources?.domains?.length || !data.latest_run?.week_start) throw Error();
-      $('status-row').textContent = data.generated_at === generated_at ? `${week} · 주간 자료 확인 완료` : `${week} 내장 자료 · 새 자료가 있습니다. 페이지를 새로고침하세요.`;
-    } catch {
-      $('status-row').textContent = `${week} 내장 자료`;
-      $('snapshot-error-banner').hidden = false;
-    } finally {
-      $('snapshot-loading-banner').hidden = true;
-      $('btn-refresh-now').disabled = false;
-    }
+  if (navigator.share) {
+    try { await navigator.share({title:selected.name, url}); } catch {}
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
-  $('btn-refresh-now').onclick = $('btn-retry-fetch').onclick = refresh;
-  refresh();
-})();
+}
+function reminder() {
+  const now = new Date(), start = new Date(now.getTime() + 9*3600000);
+  start.setUTCHours(14, 0, 0, 0);
+  if (start <= now) start.setUTCDate(start.getUTCDate()+1);
+  const stamp = t => t.toISOString().replace(/[-:]/g,'').replace(/\.\d+Z$/, 'Z');
+  const lines = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Quiet11//KO','BEGIN:VEVENT',
+    `UID:${now.getTime()}@quiet11`, `DTSTAMP:${stamp(now)}`, `DTSTART:${stamp(start)}`,
+    `DTEND:${stamp(new Date(+start + 600000))}`, 'SUMMARY:밤 11시 가전 소리 다시 듣기',
+    `URL:${shareUrl()}`.replace(/.{73}(?=.)/g, '$&\r\n '), 'BEGIN:VALARM','TRIGGER:PT0S',
+    'ACTION:DISPLAY','DESCRIPTION:가전 소리 다시 듣기','END:VALARM','END:VEVENT','END:VCALENDAR',''];
+  const link = document.createElement('a');
+  link.download = 'quiet11.ics';
+  link.href = URL.createObjectURL(new Blob([lines.join('\r\n')], {type:'text/calendar;charset=utf-8'}));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  $('#toast').textContent = `${start.getUTCMonth()+1}월 ${start.getUTCDate()}일 밤 11시(한국 시간) 일정입니다.`;
+}
+
+function matchAnswer(event) {
+  event.preventDefault();
+  const norm = s => s.normalize('NFKC').toLowerCase().replace(/[\s\-_·]+/g,'');
+  const rawText = $('#paste').value;
+  const text = norm(rawText);
+  const brandKeys = ['lg','엘지','삼성','samsung','파세코','paseco','위닉스','winix','캐리어','carrier','쿠쿠','cuckoo','신일','shinil'];
+  const mentionedBrands = brandKeys.filter(b => text.includes(b));
+  const shortAlias = new Set(['s10','s11']);
+  const hits = data.appliances.filter(a => {
+    const aliasHit = [a.name,...a.aliases].some(name => {
+      const k = norm(name);
+      if (shortAlias.has(k)) {
+        return text.includes('신일') && new RegExp(`(?<![a-z0-9])${k}(?![a-z0-9])`,'i').test(rawText);
+      }
+      return k.length >= 2 && text.includes(k);
+    });
+    if (!aliasHit) return false;
+    if (mentionedBrands.length > 0) {
+      const aBrand = norm(a.brand);
+      const okBrand = mentionedBrands.some(b =>
+        aBrand.includes(b) ||
+        (b === 'lg' && aBrand.includes('lg')) ||
+        (b === '엘지' && aBrand.includes('lg')) ||
+        (b === 'samsung' && aBrand.includes('삼성'))
+      );
+      if (!okBrand) return false;
+    }
+    return true;
+  });
+  const cleaned = rawText.replace(/https?:\/\/\S+/gi,' ');
+  const hasDb = /(?<![A-Za-z0-9/._-])\d{1,3}(?:\.\d+)?\s*(?:dB\(A\)|dBA|dB|㏈|데시벨)(?![A-Za-z0-9])/i.test(cleaned);
+  $('#paste-miss').hidden = hits.length > 0;
+  $('#matches').replaceChildren();
+  for (const a of hits) {
+    const p = document.createElement('p'), button = document.createElement('button');
+    p.textContent = `${a.name} · ${a.evidence_label} · ${hasDb ? '입력문에 dB 표기 있음' : '입력문에 dB 표기 없음'}`;
+    button.textContent = '이 가전 바로 들어 보기';
+    button.onclick = () => choose(a, 'sleep');
+    $('#matches').append(p, button);
+  }
+}
+
+async function refresh(simulate = false) {
+  const controller = new AbortController();
+  const notice = $('#notice');
+  notice.hidden = $('#retry').hidden = true;
+  const slow = setTimeout(() => {
+    notice.hidden = false;
+    $('#notice span').textContent = '최신 자료를 확인하고 있습니다. 먼저 화면의 자료를 이용하세요.';
+  }, 3000);
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(new URL('data/quiet_summary.json', base), {signal:controller.signal, cache:'no-cache'});
+    if (!response.ok || simulate) throw Error('Unavailable');
+    const fresh = await response.json();
+    if (!fresh || !Array.isArray(fresh.appliances) || !Array.isArray(fresh.questions) || !(fresh.total_responses > 0)) {
+      throw Error('Invalid schema');
+    }
+    if (JSON.stringify(fresh) !== JSON.stringify(data)) {
+      // Keep server-rendered tables, dates and quotes together as one edition.
+      $('#notice span').textContent = '새 측정 자료가 있습니다. 페이지를 새로고침해 주세요.';
+      notice.hidden = false;
+      return;
+    }
+    data = fresh;
+    selected = find(selected.slug);
+    if (!question && !playing) render(false);
+    notice.hidden = true;
+  } catch {
+    $('#notice span').textContent = '최신 자료를 받지 못했습니다. 저장된 자료로 계속 볼 수 있습니다.';
+    notice.hidden = $('#retry').hidden = false;
+  } finally {
+    clearTimeout(slow);
+    clearTimeout(timeout);
+  }
+}
+if (!question) {
+  for (const b of all('[data-room]')) b.onclick = () => { room = +b.dataset.room; render(); };
+  for (const b of all('[data-category]')) b.onclick = () => { filter(b.dataset.category); render(); };
+  for (const b of all('[data-mode]')) b.onclick = () => {
+    if (measuring) return;
+    mode = b.dataset.mode;
+    playing = true;
+    render();
+  };
+  $('#appliance').onchange = event => { selected = find(event.target.value); render(); };
+  $('#stop').onclick = () => stop();
+  $('#mic').onclick = measure;
+  $('#volume').oninput = () => audio.volume();
+  $('#share').onclick = share;
+  $('#calendar').onclick = reminder;
+  if ($('#paste-box')) $('#paste-box form').onsubmit = matchAnswer;
+  window.addEventListener('pagehide', () => stop());
+  render(false);
+}
+$('#retry').onclick = () => refresh();
+refresh(query.get('fail') === '1');

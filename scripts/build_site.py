@@ -1,409 +1,217 @@
-"""Static Source X-Ray pages and offline bookmarklet."""
-
-from __future__ import annotations
-
-import html
+"""Build the static Korean listening pages. Run from any directory."""
 import json
-import sys
-import urllib.parse
+from html import escape as e
 from pathlib import Path
+from urllib.parse import quote
 
 from PIL import Image, ImageDraw, ImageFont
+import analyze_noise
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
-
-import analytics  # noqa: E402
-
-SITE_BASE = "https://aioadaa.github.io/genrank-audit-lens"
-CAT_URL_TMPL = "https://www.genrank.com/ko-kr/c/{key}"
-BRAND_URL_TMPL = "https://www.genrank.com/ko-kr/e/{slug}"
-
-TYPE_KO = {
-    "official": "공식 사이트",
-    "editorial": "언론/미디어",
-    "media": "언론/미디어",
-    "directory": "디렉토리/리뷰",
-    "community": "커뮤니티",
-    "wiki": "위키/백과",
-    "reference": "참고/사전",
-    "video": "동영상",
-    "social": "소셜/SNS",
-    "shopping": "쇼핑/이커머스",
-    "portal": "포털",
-    "academic": "학술/연구",
-    "government": "공공/정부",
-    "public": "공공/정부",
-    "other": "기타",
-}
+ROOT = Path(__file__).resolve().parents[1]
+SITE = 'https://aioadaa.github.io/genrank-audit-lens/'
+GEN = 'https://www.genrank.com/ko-kr/'
+TITLE = '밤 11시, 틀어도 되나?'
+CSS = Path(__file__).with_name('inline.css').read_text(encoding='utf8')
+ICON = quote('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#1B4332"/><path d="M4 23A12 12 0 0 1 28 23M16 23L22 10" stroke="#FBF9F4" stroke-width="3" fill="none"/></svg>')
 
 
-def esc(val: object) -> str:
-    return html.escape(str(val if val is not None else ""), quote=True)
+def write(name, content):
+    file = ROOT / name
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(content, encoding='utf8', newline='\n')
 
 
-def cat_link(key: str) -> str:
-    return CAT_URL_TMPL.format(key=urllib.parse.quote(key, safe="-_"))
+def encode(obj):
+    return json.dumps(obj, ensure_ascii=False, separators=(',', ':')).replace('<', r'\u003c')
 
 
-def brand_link(slug: str) -> str:
-    return BRAND_URL_TMPL.format(slug=urllib.parse.quote(slug, safe="-_"))
+def dial(db):
+    ticks = []
+    for n in range(15, 66):
+        angle = (n-40)*3.6
+        color = '#B91C1C' if n >= 40 else '#92400E' if n > 30 else '#1B4332'
+        major = n % 5 == 0
+        ticks.append(f'<g transform="rotate({angle} 160 157)"><path d="M160 16v{17 if major else 8}" stroke="{color}" stroke-width="{4 if n==40 else 2 if major else 1}"/>')
+        if major:
+            ticks.append(f'<text transform="translate(160 49) rotate({-angle})" fill="{color}">{n}</text>')
+        ticks.append('</g>')
+    return f'''<svg id="meter-dial" viewBox="0 0 320 170" role="img" aria-label="15~65 dB 소음 눈금" text-anchor="middle" dominant-baseline="central">
+    <path d="M12 157A148 148 0 0 1 308 157" fill="none" stroke="#D6CFC2" stroke-width="3"/>
+    <path d="M160 9A148 148 0 0 1 308 157" fill="none" stroke="#B91C1C" stroke-width="3"/>
+    {''.join(ticks)}<path id="needle" style="transform:rotate({(db-40)*3.6}deg)" d="M156 157L160 68L164 157Z" fill="#161616"/>
+    <circle cx="160" cy="157" r="10" fill="#161616"/><circle cx="160" cy="157" r="4" fill="#FBF9F4"/></svg>'''
 
 
-def safe_slug(s: str) -> str:
-    return "".join(ch if (ch.isalnum() or ch in "-_") else "-" for ch in s).strip("-").lower() or "brand"
+def verdict_for(db):
+    if db > 40:
+        return 'over', '40 dB 초과 · 야간 기준선 넘음'
+    if db > 30:
+        return 'warn', '30 초과~40 이하 · 밤 11시 주의'
+    return 'safe', '30 dB 이하 · 수면 권장선 안'
 
 
-def pick_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    for fp in (
-        r"C:\Windows\Fonts\malgunbd.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    ):
-        if Path(fp).is_file():
-            return ImageFont.truetype(fp, size)
-    return ImageFont.load_default()
+def simulator(s, a):
+    db = a['sleep_db']
+    room = s['reference_db']
+    style, verdict = verdict_for(db)
+    presets = ''.join(f'<button data-room="{r["db"]}" aria-pressed="{str(room==r["db"]).lower()}">{r["label"]}<strong>{r["db"]} dB</strong></button>' for r in s['rooms'])
+    cats = dict(all='전체', dehumidifier='제습기', ac='에어컨', purifier='공기청정기', fan='서큘레이터', dishwasher='식기세척기')
+    pills = ''.join(f'<button data-category="{k}" aria-pressed="{str(k=="all").lower()}">{v}</button>' for k,v in cats.items())
+    options = ''.join(f'<option value="{b["slug"]}" {"selected" if b==a else ""}>{e(b["name"])}</option>' for b in s['appliances'])
+    return f'''<div id="instrument">
+    <section id="meter-box"><div id="settings">{e(a['name'])} · 취침모드</div>{dial(db)}
+    <div aria-live="polite"><strong id="reading"><span id="db">{db}</span> <small>dB</small></strong>
+    <b class="{style}" id="verdict">{verdict}</b><p id="delta">내 방 대비 {db-room:+} dB · 체감 약 {a['sleep']['perceived_loudness_ratio']:.1f}배</p><p class="fine">제품·조건 참고치 기준 · 수음 세대 5분 측정 및 실내 합산 소음과 다릅니다.</p></div>
+    <div class="key"><span>30 dB<br>WHO 수면 권장</span><b>40 dB 야간 기준선<br>(22~06시)</b><span>45 dB<br>주간 기준선</span></div>
+    <button id="alternative" class="wide" hidden></button></section>
+    <section id="room-box"><h3>내 방 배경음 <span id="baseline">{room} dB</span></h3><div class="group">{presets}</div>
+    <button class="wide" id="mic">내 방 조용한 정도 재기</button><p id="mic-status" role="status" class="fine">마이크로 3초간 소리의 상대 크기만 계산합니다. 녹음은 저장하지 않습니다.</p>
+    <p class="fine">휴대전화 마이크 측정값은 참고용이며 공인 소음계 측정값이 아닙니다.</p></section>
+    <section id="pick-box"><h3><label for="appliance">어떤 가전을 틀까요?</label></h3><div class="group" id="categories">{pills}</div>
+    <select id="appliance">{options}</select><a id="evidence" class="fine" href="{e(a['source_url'])}">{e(a['evidence_label'])}</a>
+    <p class="fine" id="note">{e(a['sleep_db_note'])}</p>
+    <p class="fine" id="genrank-meta">4주 질문 답 {a['genrank_total']}건 중 브랜드 언급 {a['genrank_mentions']}건 · 답 전체에 dB 미표기 {a['genrank_no_db']}건 (<a id="meta-q" href="{GEN}q/{a['question_slug']}">질문 ↗</a> · <a id="meta-e" href="{GEN}e/{quote(a['genrank_entity_slug'])}">브랜드 ↗</a>)</p></section>
+    <section id="listen-box"><div class="row"><h3 id="playing" role="status">눌러서 소리 비교하기</h3><button id="stop">정지</button></div>
+    <div class="group"><button data-mode="room">내 방 배경음<strong>{room} dB</strong></button><button data-mode="sleep">취침모드<strong>{db} dB</strong></button><button data-mode="max">실사용·최대풍량<strong>{a['max_db']} dB</strong></button></div>
+    <label>출력 기준 볼륨<input id="volume" type="range" min="0" max="35" value="14"></label>
+    <p class="fine">체감 차이를 압축한 합성 예시음입니다. 번갈아 재생하며 실제 스피커 출력 음량에 따라 체감 크기는 달라질 수 있습니다.</p></section>
+    <section id="share-box"><button class="wide primary" id="share">룸메이트·가족에게 이 소리 보내기</button>
+    <p id="toast" role="status"></p><a id="shared" hidden>소리 카드 열기</a>
+    <button class="wide" id="calendar">다음 밤 11시 다시 듣기 (.ics)</button>
+    <p class="fine">매주 월요일 오전(한국 시간) GitHub Actions 자동 갱신 예정입니다.</p></section></div>'''
 
 
-def compact(value):
-    return json.dumps(value, ensure_ascii=False, separators=(',', ':')).replace('<', r'\u003c')
+def table(rows, root, questions=False):
+    result = '<table><thead><tr><th scope="col">'+('질문 · 원문' if questions else 'AI 엔진')+'</th><th>답변</th><th>조용</th><th>dB</th><th>경고</th></tr></thead><tbody>'
+    for row in rows:
+        if questions:
+            slug = row['slug']
+            label = f'<a href="{root}q/{slug}/">{e(row["label"])}</a> <a href="{GEN}q/{slug}" aria-label="{e(row["label"])} 원문">↗</a>'
+        else:
+            label = e(row['engine'])
+        result += f'<tr><th scope="row">{label}</th>'
+        for key in ('total','pos_quiet','with_db_number','with_noise_warning'):
+            hot = questions and (row[key]==0 or key=='pos_quiet' and row[key]==max(r[key] for r in rows))
+            result += f'<td class="{"hot" if hot else ""}">{row[key]}</td>'
+        result += '</tr>'
+    return result + '</tbody></table>'
 
 
-def compile_bookmarklet(xray, week):
-    sites = {host: ([[m['responses'], m['answers']] for m in row['per_model']]
-                    if row['scope'] == 'global' else row['total_responses'])
-             for host, row in xray['domains'].items()}
-    payload = compact([week, list(analytics.MODEL_SHORT_LABELS.values()), sites])
-    script = (ROOT / 'scripts/bookmarklet.js').read_text(encoding='utf-8')
-    code = ' '.join(line.strip() for line in script.splitlines()).replace('__INDEX__', payload)
-    return 'javascript:' + urllib.parse.quote(code, safe="():,;/=[]{}.-_!*")
+def findings(data, root):
+    html = '<article id="findings"><h2>조용하다는 말에 숫자가 붙었을까?</h2>'
+    html += f'<p class="fine">이 묶음 {data["total"]}건 중 소음·야간 관련어 {data["noise_related_mentions"]}건, 그중 ‘조용·저소음·무소음·정숙’ 직접 표현 {data["pos_quiet"]}건, 그중 dB 숫자 표기 미검출 {data["pos_quiet_without_db"]}건입니다. 경고는 부정·예방 문맥을 제외한 지정 경고어 일치 수입니다.</p>'
+    if 'questions' in data:
+        html += table(data['questions'], root, True)
+    else:
+        for key,label in [('pos_quiet','조용·저소음 표현'),('with_db_number','dB 표기'),('pos_quiet_without_db','조용 표현 후 dB 생략'),('with_noise_warning','소음 경고')]:
+            html += f'<p>{label} {data[key]}건 ({data["rates_pct"][key]}%)</p>'
+    html += '<h3>AI별 답변 수</h3>' + table(data['engines'], root) + '</article>'
+    html += '<article id="quotes"><h2>dB 없이 쓴 답변 원문</h2>'
+    for q in data['quotes']:
+        html += f'<figure><blockquote>“{e(q["text"])}”</blockquote><figcaption>{e(q["engine"])} · {q["week"]} · {e(q["category_label"])}</figcaption></figure>'
+    return html + '</article>'
 
 
-FAVICON_URI = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%231D4ED8' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%231D4ED8'/%3E%3C/svg%3E"
+PASTE = '''<details id="paste-box"><summary>내가 받은 AI 답변에서 가전 찾기</summary>
+<form><label for="paste">답변을 붙여 넣으세요. 이 기기에서만 확인합니다.</label><textarea id="paste" rows="4" required></textarea>
+<button class="wide primary" type="submit">가전과 dB 표기 찾기</button></form><div role="status" id="matches"></div>
+<p id="paste-miss" role="status" hidden>일치하는 제품이 없습니다. 제습기, 에어컨, 공기청정기, 서큘레이터, 식기세척기의 브랜드와 모델명을 함께 넣어 보세요.</p></details>'''
 
 
-def fmt_pct(n: int, total: int) -> str:
-    if not total:
-        return "0.0%"
-    raw_pct = (100 * n) / total
-    return "<0.1%" if (n > 0 and raw_pct < 0.05) else f"{raw_pct:.1f}%"
+def page(s, path='', a=None, q=None):
+    root = '../../' if path else './'
+    name = a['name'] if a else q['prompt'] if q else TITLE
+    title = e(name + (' | ' + TITLE if path else ''))
+    hook = '밤 11시, 원룸·아기방에서 가전 결제 직전이나 처음 틀기 전에 엽니다. AI가 "조용하다"고 추천한 가전을 내 방 소음 위에 직접 들어 보세요.'
+    desc = e(name + ' · ' + ('AI 답변의 조용 표현과 dB 표기를 확인하세요.' if q else hook))
+    url = SITE + path
+    schema = {'@context':'https://schema.org','@type':'WebPage' if path else 'WebApplication','url':url,'name':name,'inLanguage':'ko'}
+    if path:
+        schema['breadcrumb'] = {'@type':'BreadcrumbList','itemListElement':[
+            {'@type':'ListItem','position':i,'name':n,'item':u} for i,(n,u) in enumerate([(TITLE,SITE),(name,url)],1)]}
+    data = q or s
+    eyebrow = f'출처: GenRank.com · {len(s["weeks"])}주 AI 답변 {data["total"]}건 분석'
+    back = f'<a href="{root}">← {TITLE}</a>' if path else ''
+    lead = f'{len(s["weeks"])}주 AI 답변 {data["total"]}건 중 {data["pos_quiet"]}건이 "조용·저소음·정숙"을 직접 적었고, 그중 {data["pos_quiet_without_db"]}건에는 dB 숫자가 없었습니다.'
+    content = '' if q else simulator(s, a or s['appliances'][0])
+    if a:
+        slug = a['question_slug']
+        content += f'''<article><h2>관련 질문과 브랜드</h2><a id="related" href="../../q/{slug}/">같은 종류의 가전과 답변 비교</a> · <a id="original" href="{GEN}q/{slug}">GenRank 질문</a> · <a id="brand" href="{GEN}e/{quote(a['genrank_entity_slug'])}">{e(a['brand'])} 정보</a> · <a href="{GEN}">GenRank에서 직접 찾기</a></article>'''
+    elif q:
+        content += f'<a href="{GEN}q/{q["slug"]}">GenRank 질문 원문 ↗</a><article><h2>비교해 들을 가전</h2>'
+        for b in s['appliances']:
+            if b['question_slug']==q['slug']:
+                content += f'<a class="link" href="../../listen/{b["slug"]}/">{e(b["name"])}<small>{b["sleep_db"]}~{b["max_db"]} dB · {e(b["evidence_label"])}</small></a>'
+        content += '</article>'+findings(q,root)
+    else:
+        content += PASTE + findings(s,root)
+    std = s['standards']
+    notes = '휴대전화 마이크 측정값은 참고용이며 공인 소음계 측정값이 아닙니다. 상대 음량을 모사한 합성음으로 실제 스피커 출력 음량에 따라 체감 크기는 달라질 수 있습니다.' if q else ''
+    write(path+'index.html', f'''<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title><meta name="description" content="{desc}"><link rel="canonical" href="{url}">
+<meta property="og:type" content="website"><meta property="og:url" content="{url}"><meta property="og:title" content="{title}"><meta property="og:description" content="{desc}"><meta property="og:image" content="{SITE}og-image.png">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{title}"><meta name="twitter:description" content="{desc}"><meta name="twitter:image" content="{SITE}og-image.png">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{ICON}">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
+<style>{CSS}</style><script type="application/ld+json">{encode(schema)}</script><script defer src="{root}app.js"></script></head>
+<body data-root="{root}" data-slug="{a['slug'] if a else ''}" data-question="{q['slug'] if q else ''}"><main>
+<header>{back}<div class="eyebrow">{eyebrow}<span class="signal" aria-hidden="true">{'<i></i>'*9}</span></div>
+<aside id="notice" role="status" hidden><span></span> <button id="retry" hidden>다시 시도</button></aside>
+<h1>{e(name)}</h1>{'' if q else f'<p>{hook}</p>'}<p id="lead">{lead}</p></header>{content}
+<article id="sources"><h2>소리의 기준과 출처</h2>
+<p><a href="{std['kr_airborne_night']['source_url']}">환경부·국토교통부 별표</a> · 공동주택 공기전달 소음은 수음 세대에서 5분간 측정한 등가소음도 기준입니다. 제품 수치만으로 법 위반이나 수면 안전을 판단할 수 없습니다.</p>
+<p><a href="https://www.who.int/publications/i/item/a68672">WHO Guidelines for Community Noise (1999)</a> · 침실 연속 소음 30 dB 권장의 직접 근거입니다. <a href="{std['who_bedroom_night']['source_url']}">Night Noise Guidelines (2009)</a>를 함께 참고했습니다.</p>
+<p><a href="{s['appliances'][0]['source_url']}">한국소비자원 비교공감 제2024-12호</a> · 제습기 비교시험. 개별 수치가 없으면 등급·동급 범위의 참고값을 사용했습니다. 취침모드는 최소 풍량을 포함합니다.</p>
+<p><a href="{root}data/quiet_answers_4w.json">GenRank.com API v2</a> · 측정 주차 {' · '.join(s['weeks'])}</p>{f'<p class="fine">{notes}</p>' if notes else ''}</article></main>
+<footer>출처: GenRank.com · 비공식 독립 제작 도구 · <a href="https://github.com/aioadaa/genrank-audit-lens">GitHub 저장소</a></footer>
+<script type="application/json" id="initial-data">{encode(s)}</script></body></html>''')
+    return url
 
 
-def build_og_image(xray, week):
-    image = Image.new('RGB', (1200, 630), '#FAF8F4')
-    draw = ImageDraw.Draw(image)
-    def text(x, y, value, size, color='#141619'):
-        draw.text((x, y), value, font=pick_font(size), fill=color)
-    text(66, 48, 'Source X-Ray v7.0', 32, '#1D4ED8')
-    text(66, 108, 'AI 출처 투시기', 88)
-    cards = [
-        ('blog.naver.com', '네이버 브리핑 86.4% · LLM 3사 0.0%', '#1D4ED8'),
-        ('genrank.com', '네이버 브리핑 답변 중 46.9% 재인용', '#B45309'),
-    ]
-    for y, (domain, label, tone) in zip((275, 390), cards):
-        draw.rounded_rectangle((60, y, 1140, y+100), 16, '#FFFFFF')
-        text(90, y+29, domain, 34)
-        text(430, y+29, label, 34, tone)
-    text(66, 536, f'GenRank.com   /   {week}   /   한국어 답변 인용률 실측', 26, '#525866')
-    image.save(ROOT / 'og-image.png')
+def poster(s):
+    import cmath
+    import math
+    def font(size, bold=False):
+        windows = Path('C:/Windows/Fonts/malgun'+('bd' if bold else '')+'.ttf')
+        linux = '/usr/share/fonts/opentype/noto/NotoSansCJK-'+('Bold' if bold else 'Regular')+'.ttc'
+        return ImageFont.truetype(str(windows) if windows.exists() else linux, size, index=0 if windows.exists() else 1)
+    img = Image.new('RGB',(1200,630),'#F4F1EA')
+    draw = ImageDraw.Draw(img)
+    pine,red = '#1B4332','#B91C1C'
+    draw.line((64,58,1136,58),pine,6)
+    draw.text((64,148),TITLE,'#161616',font(74,True))
+    draw.text((64,300),f'"조용하다"고 적은 AI 답변 {s["pos_quiet"]}건 중',pine,font(34,True))
+    draw.text((64,352),f'{s["pos_quiet_without_db"]}건엔 dB 숫자가 없었습니다.',red,font(36,True))
+    draw.text((64,430),f'4주 한국어 답변 {s["total"]}건 · 6개 AI 답변 원문 분석', '#4A463F', font(24))
+    draw.text((64,518),'출처: GenRank.com',pine,font(26,True))
+    cx, cy, r_outer = 975, 390, 152
+    draw.arc((cx-r_outer,cy-r_outer,cx+r_outer,cy+r_outer),180,270,pine,10)
+    draw.arc((cx-r_outer,cy-r_outer,cx+r_outer,cy+r_outer),270,360,red,10)
+    for db_tick in range(15, 66, 5):
+        deg = 180 + (db_tick - 15) * 3.6
+        p_in = cmath.rect(r_outer - (26 if db_tick % 10 == 0 else 16), math.radians(deg))
+        p_out = cmath.rect(r_outer - 6, math.radians(deg))
+        color = red if db_tick >= 40 else '#92400E' if db_tick > 30 else pine
+        w = 5 if db_tick == 40 else 3
+        draw.line((cx+p_in.real, cy+p_in.imag, cx+p_out.real, cy+p_out.imag), color, w)
+    needle = cmath.rect(112, math.radians(180 + (50 - 15) * 3.6))
+    draw.line((cx, cy, cx+needle.real, cy+needle.imag), '#161616', 7)
+    draw.ellipse((cx-13, cy-13, cx+13, cy+13), fill='#161616')
+    draw.ellipse((cx-5, cy-5, cx+5, cy+5), fill='#F4F1EA')
+    draw.text((cx-36, cy-r_outer-40), '40 dB', red, font(24, True))
+    draw.text((cx-46, cy+16), '예시 50 dB', '#161616', font(18, True))
+    draw.text((cx-r_outer-8, cy+14), '15', pine, font(22, True))
+    draw.text((cx+r_outer-22, cy+14), '65', red, font(22, True))
+    img.save(ROOT/'og-image.png')
 
 
-def render_finding(item):
-    rows = ''.join(f'''<div class="measure {r['tone']}"><span>{esc(r['label'])}</span>
-        <b>{r['responses']:,} / {r['answers']:,} ({fmt_pct(r['responses'], r['answers'])})</b>
-        <i><u style="width:{0.8 if (r['responses'] and r['rate_pct']==0) else r['rate_pct']}%"></u></i></div>''' for r in item['evidence_rows'])
-    return f'''<article><small>{esc(item['eyebrow'])}</small><h3>{esc(item['title'])}</h3>
-      <strong>{esc(item['headline_stat'])}</strong><p>{esc(item['body'])}</p>{rows}
-      <div class="actions"><a href="{esc(item['genrank_url'])}">{esc(item.get('source_label', 'GenRank.com 홈'))} ↗</a><a href="{esc(item.get('local_anchor', '#source-xray'))}">화면에서 확인 →</a></div></article>'''
-
-
-def build_index_html(data, xray):
-    week = data['latest_run']['week_start']
-    title = 'AI 출처 투시기 · Source X-Ray v7.0'
-    desc = f'{week} GenRank.com 한국어 답변에서 AI 6곳의 웹사이트 인용 여부를 확인하세요. 오프라인 북마크릿, 주간 출처 추리와 llms.txt 생성기를 제공합니다.'
-    schema = {'@context': 'https://schema.org', '@graph': [
-        {'@type': 'WebApplication', 'name': title, 'description': desc, 'url': SITE_BASE+'/',
-         'operatingSystem': 'Any', 'applicationCategory': 'UtilitiesApplication'},
-        {'@type': 'Dataset', 'name': f'GenRank.com 한국어 출처 인덱스 {week}', 'description': desc,
-         'url': SITE_BASE+'/data/snapshot.json', 'isBasedOn': data['source_url']}]}
-    state = compact(dict(week=week, generated_at=data['generated_at'], source_xray=xray))
-    presets = ''.join(f'<button type="button" aria-pressed="false" data-domain="{h}">{h}</button>'
-                      for h in ('blog.naver.com', 'genrank.com', 'daangn.com', 'youtube.com', 'map.naver.com'))
-    def top_domains_label(c):
-        doms = c['citations']['domains'][:2]
-        return ', '.join(esc(d['domain']) for d in doms) if doms else f"{len(c['citations']['domains'])}곳"
-    cats = ''.join(f'''<tr><td><a href="categories/{esc(c['key'])}/index.html">{esc(c['name_ko'])}</a></td>
-        <td>{top_domains_label(c)}</td><td><a href="{cat_link(c['key'])}">GenRank.com ↗</a></td></tr>'''
-                   for c in data['categories'])
-    brands = ''.join(f'''<tr><td><a href="brands/{safe_slug(e['slug'])}/index.html">{esc(e['name'])}</a></td>
-        <td>{len(e['site']['reading']['crawlers'])}종</td><td><a href="{brand_link(e['slug'])}">GenRank.com ↗</a></td></tr>'''
-                     for e in data['featured_entities'])
-    return f'''<!doctype html>
-<html lang="ko"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title} | GenRank.com</title>
-<link rel="icon" type="image/svg+xml" href="{FAVICON_URI}">
-<meta name="description" content="{esc(desc)}"><link rel="canonical" href="{SITE_BASE}/">
-<meta property="og:type" content="website"><meta property="og:url" content="{SITE_BASE}/">
-<meta property="og:title" content="{title}"><meta property="og:description" content="{esc(desc)}">
-<meta property="og:image" content="{SITE_BASE}/og-image.png"><meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="{title}"><meta name="twitter:description" content="{esc(desc)}">
-<meta name="twitter:image" content="{SITE_BASE}/og-image.png">
-<script type="application/ld+json">{compact(schema)}</script>
-<link rel="stylesheet" href="styles.css"><script defer src="app.js"></script></head>
-<body><div class="wrap"><header><strong>Source X-Ray <small>v7.0</small></strong>
-<nav><a href="#discoveries">실측 발견</a><a href="#detective">출처 추리</a><a href="#llms-kit">llms.txt</a><a href="#explorer">데이터</a></nav>
-<a href="https://www.genrank.com/ko-kr/">GenRank.com ↗</a></header>
-<main><section id="source-xray"><small>{week} 기준 · 한국어 답변</small>
-<h1>AI 출처 투시기</h1><p>웹사이트 하나를 고르면 AI 6곳의 측정 답변에서 인용됐는지, 관측되지 않았는지 즉시 투시합니다.</p>
-<div class="actions presets">{presets}</div>
-<form id="scan"><input id="domain" aria-label="도메인 또는 URL" placeholder="도메인 또는 URL 입력" required autocapitalize="none" spellcheck="false"><button class="primary">투시하기</button></form>
-<div id="history" class="actions"></div>
-<div class="browser"><div class="address"><span aria-hidden="true">● ● ●</span><b id="host"></b></div>
-<div id="hud" aria-live="polite"><div class="preview"><div id="summary"></div></div><div id="meters"></div></div></div>
-<div id="links" class="actions"></div><small>0건(0.0%)은 해당 표본 답변에서 인용이 관측되지 않았다는 뜻이며, 사이트 접근 가능 여부를 단정하지 않습니다. 양수 소수값은 &lt;0.1%로 표시합니다.</small>
-<aside><h2>방문 중인 사이트에서 바로 투시하기</h2>
-<p>① 아래 링크를 북마크바로 끌어 놓으세요. ② 확인할 사이트에서 북마크를 누르세요.</p>
-<div class="actions"><a class="primary" draggable="true" id="bookmarklet-link" href="{esc(compile_bookmarklet(xray, week))}">북마크바로 드래그: AI 출처 투시기</a>
-<button id="copy-bookmark">북마크릿 코드 복사</button></div><small>오프라인·Shadow DOM 격리 · {week} 자료가 포함됩니다. 새 주차에는 북마크를 교체하세요.</small></aside></section>
-<section id="discoveries"><h2>4가지 실측 발견</h2><p>인용한 답변 수 / 전체 답변 수 (인용률 · 출처: GenRank.com {week})</p><div class="grid">{''.join(map(render_finding, xray['discoveries']))}</div></section>
-<section id="detective"><h2>60초 주간 AI 출처 추리</h2><div id="game" aria-live="polite"></div>
-<div id="finish" hidden><h3>AI 출처 탐정 카드</h3><div class="actions"><button id="png" class="primary">1080×1080 PNG 저장</button><button id="copy-share">공유 문구 복사</button><button id="share">공유하기</button><button id="btn-download-ics">월요일 알림 (.ics)</button></div></div></section>
-<section id="llms-kit"><h2>llms.txt 출처 대응 체크리스트</h2><p id="kit-host"></p><ol id="tasks"></ol>
-<textarea id="template" aria-label="llms.txt 초안" rows="9"></textarea><div class="actions"><button id="copy-kit">초안 복사</button><button id="save-kit">llms.txt 저장</button></div></section>
-<section id="explorer"><h2>분야별 데이터 탐색기</h2><div class="actions"><input type="search" id="split-search" aria-label="분야 검색" placeholder="분야 검색"><button id="split-reset-btn">초기화</button><output id="split-count"></output></div>
-<div class="table-scroll"><table><thead><tr><th>분야</th><th>상위 출처</th><th>원본</th></tr></thead><tbody id="split-tbody">{cats}</tbody></table></div><p id="split-empty" hidden>일치하는 분야가 없습니다.</p></section>
-<section id="crawlers"><h2>기업별 크롤러 리포트</h2><div class="table-scroll"><table><thead><tr><th>기업</th><th>크롤러</th><th>원본</th></tr></thead><tbody>{brands}</tbody></table></div></section></main>
-<footer aria-live="polite"><div class="actions"><span id="status-row">{week} 내장 자료</span><button id="btn-refresh-now">최신 자료 확인</button><a href="data/snapshot.json">snapshot.json</a></div>
-<div id="snapshot-loading-banner" hidden>주간 자료 확인 중…</div><div id="snapshot-error-banner" hidden>자료 확인 실패 · 내장 자료를 사용합니다. <button id="btn-retry-fetch">다시 시도</button></div></footer></div>
-<div id="toast" role="status" aria-live="polite"></div><script type="application/json" id="data">{state}</script></body></html>'''
-
-
-def render_matrix_table_html(cat: dict) -> str:
-    surfaces = cat.get("surfaces") or []
-    rows = sorted(cat.get("rows") or [], key=lambda r: (r.get("stats") or {}).get("spread", 0), reverse=True)
-    max_rate = max([1.0] + [float(c.get("rate", 0)) for r in rows for c in (r.get("per_model") or {}).values()])
-    scale = max(8.0, max_rate)
-    head = "".join(f'<th title="{esc(s["name"])}">{esc(analytics.MODEL_SHORT_LABELS.get(s["model_id"], s["name"][:10]))}</th>' for s in surfaces)
-    body = []
-    for r in rows:
-        tds = []
-        for s in surfaces:
-            cell = (r.get("per_model") or {}).get(s["model_id"])
-            if not cell or not cell.get("trials"):
-                tds.append('<td class="cell">0%</td>')
-            else:
-                rt = float(cell["rate"])
-                alpha = 0.08 + min(1.0, rt / scale) * 0.8
-                fg = "#ffffff" if rt / scale >= 0.62 else "#121212"
-                tds.append(f'<td class="cell" style="background:rgba(29,78,216,{alpha:.2f});color:{fg}">{rt}%</td>')
-        sp = float((r.get("stats") or {}).get("spread", 0))
-        b_url = brand_link(r.get("slug") or r.get("name") or "")
-        body.append(
-            f'<tr><td class="num">{r.get("rank") or "-"}</td>'
-            f'<td><a href="{esc(b_url)}" target="_blank" rel="noopener"><strong>{esc(r.get("name"))}</strong> ↗</a></td>'
-            f'{"".join(tds)}'
-            f'<td class="num">{(r.get("stats") or {}).get("mean", 0)}%</td>'
-            f'<td class="num"><span class="tag {"split" if sp >= 10 else "agree"}">{sp}pp</span></td></tr>'
-        )
-    return f'<thead><tr><th>#</th><th>브랜드 (원본 링크)</th>{head}<th class="num">평균</th><th class="num">편차</th></tr></thead><tbody>{"".join(body)}</tbody>'
-
-
-def build_category_page(cat: dict, data: dict, model_dna: dict, pair_stats: dict) -> str:
-    week = (data.get("latest_run") or {}).get("week_start") or "2026-12-20"
-    key = cat["key"]
-    doms = (cat.get("citations") or {}).get("domains") or []
-    top_names = ", ".join(d["domain"] for d in doms[:3]) or "집계 없음"
-    dom_rows = "".join(
-        f'<tr><td><strong>{esc(d["domain"])}</strong></td>'
-        f'<td>{esc(TYPE_KO.get(d.get("type",""), d.get("type","")))}</td>'
-        f'<td class="num">{int(d.get("answers",0)):,}건</td>'
-        f'<td class="num">{d.get("share_pct",0)}%</td></tr>'
-        for d in doms[:12]
-    ) or '<tr><td colspan="4">인용 도메인 데이터 없음</td></tr>'
-    canonical = f"{SITE_BASE}/categories/{key}/"
-    desc = f"{cat['name_ko']} 분야 AI 인용 출처 도메인 현황 ({week}). 상위 출처: {top_names}. 출처: GenRank.com."
-    schema = {
-        "@context": "https://schema.org",
-        "@type": "WebPage",
-        "name": f"{cat['name_ko']} 인용 출처 | AI 출처 투시기",
-        "description": desc,
-        "url": canonical,
-        "isBasedOn": cat_link(key),
-    }
-    return f"""<!doctype html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{esc(cat['name_ko'])} 인용 출처 | AI 출처 투시기 · GenRank.com</title>
-  <link rel="icon" type="image/svg+xml" href="{FAVICON_URI}" />
-  <meta name="description" content="{esc(desc)}" />
-  <link rel="canonical" href="{esc(canonical)}" />
-  <meta property="og:type" content="article" />
-  <meta property="og:title" content="{esc(cat['name_ko'])} 인용 출처 도메인 ({esc(week)})" />
-  <meta name="twitter:title" content="{esc(cat['name_ko'])} · AI 출처 투시기" />
-  <meta name="twitter:description" content="{esc(desc)}" />
-  <meta name="twitter:image" content="{SITE_BASE}/og-image.png" />
-  <meta property="og:description" content="{esc(desc)}" />
-  <meta property="og:url" content="{esc(canonical)}" />
-  <meta property="og:image" content="{SITE_BASE}/og-image.png" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{compact(schema)}</script>
-  <link rel="stylesheet" href="../../styles.css" />
-</head>
-<body>
-  <div class="wrap">
-    <header class="masthead">
-      <div class="brand-mark">
-        <strong><a href="../../">AI 출처 투시기 · v7.0</a></strong>
-        <span>출처: <a href="https://www.genrank.com/ko-kr/" target="_blank" rel="noopener">GenRank.com</a> · {esc(week)}</span>
-      </div>
-      <nav class="masthead-nav">
-        <a href="../../#explorer">분야 목록</a>
-        <a href="{esc(cat_link(key))}" target="_blank" rel="noopener">GenRank 원본 ↗</a>
-      </nav>
-    </header>
-    <section class="hook">
-      <h1>{esc(cat['name_ko'])} 인용 출처 현황</h1>
-      <p>측정 주 {esc(week)} 상위 출처 도메인 {len(doms)}곳 · 주요 도메인: {esc(top_names)}</p>
-    </section>
-    <section class="ed-section">
-      <h2>상위 인용 출처 도메인 ({esc(week)})</h2>
-      <div class="table-scroll">
-        <table class="data">
-          <thead><tr><th>도메인</th><th>유형</th><th class="num">인용 응답</th><th class="num">비중</th></tr></thead>
-          <tbody>{dom_rows}</tbody>
-        </table>
-      </div>
-    </section>
-    <footer class="footer">
-      <span>출처: <a href="{esc(cat_link(key))}" target="_blank" rel="noopener">GenRank.com/{esc(key)}</a> ({esc(week)})</span>
-      <a href="../../">← AI 출처 투시기로 돌아가기</a>
-    </footer>
-  </div>
-</body>
-</html>
-"""
-
-
-def build_brand_page(entity: dict, data: dict) -> str:
-    week = (data.get("latest_run") or {}).get("week_start") or "2026-12-20"
-    slug = entity.get("slug") or entity.get("name") or "brand"
-    lslug = safe_slug(slug)
-    site = entity.get("site") or {}
-    crawlers = (site.get("reading") or {}).get("crawlers") or {}
-    blocked = [k for k, v in crawlers.items() if str(v).lower() not in ("open", "allow", "true")]
-    open_n = len(crawlers) - len(blocked)
-    canonical = f"{SITE_BASE}/brands/{lslug}/"
-    desc = f"{entity['name']}({entity.get('website','')})의 AI 크롤러 {len(crawlers)}종 robots.txt 실측 결과: {open_n}개 허용, {len(blocked)}개 차단. 인용 응답 {site.get('cited_answers',0)}건 ({week}, 출처: GenRank.com)."
-    schema = {
-        "@context": "https://schema.org",
-        "@type": "WebPage",
-        "name": f"{entity['name']} AI 크롤러 실측 | AI 출처 투시기",
-        "description": desc,
-        "url": canonical,
-        "isBasedOn": brand_link(slug),
-    }
-    rows = "".join(
-        f'<tr><td><code>{esc(k)}</code></td>'
-        f'<td><span class="tag {"allow" if str(v).lower() in ("open","allow","true") else "block"}">'
-        f'{"허용" if str(v).lower() in ("open","allow","true") else "차단"}</span></td></tr>'
-        for k, v in crawlers.items()
-    ) or '<tr><td colspan="2">크롤러 점검 정보 없음</td></tr>'
-    return f"""<!doctype html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{esc(entity['name'])} AI 크롤러 {len(crawlers)}종 실측 | AI 출처 투시기 · GenRank.com</title>
-  <link rel="icon" type="image/svg+xml" href="{FAVICON_URI}" />
-  <meta name="twitter:title" content="{esc(entity['name'])} · AI 출처 투시기" />
-  <meta name="twitter:description" content="{esc(desc)}" />
-  <meta name="twitter:image" content="{SITE_BASE}/og-image.png" />
-  <meta name="description" content="{esc(desc)}" />
-  <link rel="canonical" href="{esc(canonical)}" />
-  <meta property="og:type" content="article" />
-  <meta property="og:title" content="{esc(entity['name'])} AI 크롤러 개방 현황 ({open_n}/{len(crawlers)} 허용)" />
-  <meta property="og:description" content="{esc(desc)}" />
-  <meta property="og:url" content="{esc(canonical)}" />
-  <meta property="og:image" content="{SITE_BASE}/og-image.png" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{compact(schema)}</script>
-  <link rel="stylesheet" href="../../styles.css" />
-</head>
-<body>
-  <div class="wrap">
-    <header class="masthead">
-      <div class="brand-mark">
-        <strong><a href="../../">AI 출처 투시기 · v7.0</a></strong>
-        <span>출처: <a href="https://www.genrank.com/ko-kr/" target="_blank" rel="noopener">GenRank.com</a> · {esc(week)}</span>
-      </div>
-      <nav class="masthead-nav">
-        <a href="../../#crawlers">크롤러 목록</a>
-        <a href="{esc(brand_link(slug))}" target="_blank" rel="noopener">GenRank 원본 ↗</a>
-      </nav>
-    </header>
-    <section class="hook">
-      <h1>{esc(entity['name'])} ({esc(entity.get('website',''))}) — <em>{open_n}/{len(crawlers)} 허용</em></h1>
-      <p>{esc(entity.get('category_label',''))} · 인용 응답 {site.get('cited_answers', 0)}건 · 측정 주 {esc(week)} · <a href="{esc(brand_link(slug))}" target="_blank" rel="noopener">GenRank 원본 페이지 ↗</a></p>
-    </section>
-    <section class="ed-section">
-      <h2>AI 크롤러 {len(crawlers)}종 robots.txt 상태</h2>
-      <div class="table-scroll">
-        <table class="data">
-          <thead><tr><th>AI 크롤러</th><th>허용 여부</th></tr></thead>
-          <tbody>{rows}</tbody>
-        </table>
-      </div>
-    </section>
-    <footer class="footer">
-      <span>출처: <a href="{esc(brand_link(slug))}" target="_blank" rel="noopener">GenRank.com</a> ({esc(week)})</span>
-      <a href="../../">← AI 출처 투시기로 돌아가기</a>
-    </footer>
-  </div>
-</body>
-</html>
-"""
-
-
-def build_all() -> None:
-    snap_path = ROOT / "data" / "snapshot.json"
-    data = json.loads(snap_path.read_text(encoding="utf-8"))
-    if not analytics.sanitize_no_key(data):
-        raise RuntimeError("API key prefix detected in snapshot.json!")
-
-    model_dna = analytics.compute_model_channel_dna(data.get("global_sources") or {})
-    pair_stats = analytics.compute_model_pair_matrix(data.get("categories") or [])
-    xray = analytics.compute_source_xray_index(data)
-    (ROOT / "index.html").write_text(build_index_html(data, xray), encoding="utf-8")
-    build_og_image(xray, data['latest_run']['week_start'])
-
-    urls = [f"{SITE_BASE}/"]
-    for c in data.get("categories") or []:
-        cdir = ROOT / "categories" / c["key"]
-        cdir.mkdir(parents=True, exist_ok=True)
-        (cdir / "index.html").write_text(build_category_page(c, data, model_dna, pair_stats), encoding="utf-8")
-        urls.append(f"{SITE_BASE}/categories/{urllib.parse.quote(c['key'], safe='-_')}/")
-
-    for e in data.get("featured_entities") or []:
-        lslug = safe_slug(e.get("slug") or e.get("name") or "brand")
-        bdir = ROOT / "brands" / lslug
-        bdir.mkdir(parents=True, exist_ok=True)
-        (bdir / "index.html").write_text(build_brand_page(e, data), encoding="utf-8")
-        urls.append(f"{SITE_BASE}/brands/{urllib.parse.quote(lslug, safe='-_')}/")
-
-    sitemap_items = "\n".join(f"  <url><loc>{esc(u)}</loc></url>" for u in urls)
-    (ROOT / "sitemap.xml").write_text(
-        f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{sitemap_items}\n</urlset>\n',
-        encoding="utf-8",
-    )
-    (ROOT / "robots.txt").write_text(
-        f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n",
-        encoding="utf-8",
-    )
-    print(f"BUILT v7.0 OK: {len(urls)} pages, og-image.png, sitemap.xml, robots.txt")
-
-
-if __name__ == "__main__":
-    build_all()
+if __name__ == '__main__':
+    summary = analyze_noise.build_summary()
+    urls = [page(summary)]
+    urls += [page(summary, 'listen/'+a['slug']+'/', a=a) for a in summary['appliances']]
+    urls += [page(summary, 'q/'+q['slug']+'/', q=q) for q in summary['questions']]
+    write('sitemap.xml','<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join(f'<url><loc>{url}</loc></url>\n' for url in urls)+'</urlset>\n')
+    write('robots.txt',f'User-agent: *\nAllow: /\nSitemap: {SITE}sitemap.xml\n')
+    poster(summary)
+    print(f"Built {len(urls)} pages from {summary['total']} answers.")
