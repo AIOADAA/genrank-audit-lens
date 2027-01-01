@@ -6,21 +6,21 @@
 
 | 첫 화면 영역 | 시작 Y (px) |
 |---|---:|
-| `#meter-box` | 263 |
-| `#room-box` | 676 |
-| `#pick-box` | 943 |
-| `#listen-box` | 1285 |
-| `#share-box` | 1512 |
-| `#paste-box` | 2108 |
-| `#findings` | 2188 |
-| `#quotes` | 3018 |
-| `#sources` | 3594 |
+| `#meter-box` | 242 |
+| `#room-box` | 681 |
+| `#pick-box` | 867 |
+| `#listen-box` | 1195 |
+| `#share-box` | 1415 |
+| `#paste-box` | 2002 |
+| `#findings` | 2082 |
+| `#quotes` | 2931 |
+| `#sources` | 3600 |
 
 | 주소 | 길이(px) | 넘침(px) | 최소 대비 | 최소 글자(px) | 선정 컨트롤 최소 높이(px) |
 |---|---:|---:|---:|---:|---:|
-| `/` | 4109 | 0 | 5.90:1 | 12 | 44 |
-| `/listen/lg-dq203peca/` | 2837 | 0 | 6.15:1 | 12 | 44 |
-| `/listen/shinil-sdh-dy20t/` | 2850 | 0 | 5.90:1 | 12 | 44 |
-| `/listen/paseco-window-ac/` | 2850 | 0 | 6.15:1 | 12 | 44 |
-| `/q/home-air-best-humidity/` | 3008 | 0 | 8.31:1 | 13 | 44 |
-| `/q/home-appliances-major-best-dishwasher/` | 2792 | 0 | 8.31:1 | 13 | 44 |
+| `/` | 4124 | 0 | 5.90:1 | 12 | 44 |
+| `/listen/lg-dq203peca/` | 2701 | 0 | 6.15:1 | 12 | 44 |
+| `/listen/shinil-sdh-dy20t/` | 2753 | 0 | 5.90:1 | 12 | 44 |
+| `/listen/paseco-window-ac/` | 2753 | 0 | 6.15:1 | 12 | 44 |
+| `/q/home-air-best-humidity/` | 3111 | 0 | 8.31:1 | 13 | 44 |
+| `/q/home-appliances-major-best-dishwasher/` | 2869 | 0 | 8.31:1 | 13 | 44 |

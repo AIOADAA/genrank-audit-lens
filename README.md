@@ -9,10 +9,11 @@
 - 예시 질문 리포트(식기세척기 `dB 0건 · 경고 0건`): https://aioadaa.github.io/genrank-audit-lens/q/home-appliances-major-best-dishwasher/
 - 휴대폰 브라우저 실측 검증 기록: [docs/phone.md](docs/phone.md)
 
-**심사위원용 — GenRank.com API 실시간 연동 확인 (v8.1)**:
-1. [실시간 API 확인 섹션 열기](https://aioadaa.github.io/genrank-audit-lens/#live-api-box) (`app.js` → `fetchLiveGenRank()`).
+**심사위원용 — GenRank.com API 실시간 연동 확인 (v8.2)**:
+1. 첫 화면 다이얼 바로 아래 **`[최신 API 반영]`** 버튼 또는 [실시간 API 확인 섹션 열기](https://aioadaa.github.io/genrank-audit-lens/#live-api-box) (`app.js` → `fetchLiveGenRank()`, `?live=1` 자동 실행 지원).
 2. 무료 발급한 키(`https://www.genrank.com/api-key`)를 입력하거나 비워 둔 채 **[최신 GenRank.com API 확인]** 클릭 (`GET https://www.genrank.com/api/v2/questions/{slug}/results?language=ko&week=2026-12-27`).
-3. 지연(`2.5s`)·타임아웃(`10s`)·인증/CORS 오류 시 `[다시 시도]`와 4주 검증 자료 폴백이 동작하며, 성공 응답 시 `response_text`의 조용 표현·dB 누락·등장 제품을 바로 분석해 해당 가전 소리 비교 버튼으로 연결합니다. (입력 키는 인증 헤더에만 사용하고 저장하지 않으며 입력란을 즉시 비웁니다.)
+3. 지연(`2.5s`)·타임아웃(`10s`)·인증/CORS 오류 시 `[다시 시도]`와 4주 검증 자료 폴백이 동작하며, 성공 응답 시 첫 화면 배지(`#live-verdict-pill`)·요약 수치(`#genrank-meta`)와 제품 비교 버튼을 즉시 갱신합니다. (입력 키는 인증 헤더에만 사용하고 저장하지 않으며 입력란을 즉시 비웁니다.)
+4. `v8.2` 추가 보완: 첫 `390×844` 모바일 화면에서 방 선택(`아기방 26 dB`·`원룸 30 dB`·`거실 38 dB`)·출처 링크·실시간 API 버튼이 바로 보이도록 상단을 압축하고, `#lead`·`#meter-box`·인용 카드·`#sources`에 `GenRank.com` 질문·브랜드 원문 링크를 직접 붙였으며, `shinil-sdh-dy20t`의 `evidence_label` 오기(`최대 ≤50 dB` → `49~57 dB`)를 수정하고 수집 본문 1,600자 기준 표기를 통일했습니다.
 
 **30초 확인 순서**:
 1. 첫 화면에서 `아기방 26 dB`·`밤 11시 원룸 30 dB`·`도로변 거실 38 dB` 중 하나를 고르거나 `[내 방 조용한 정도 재기]`를 누릅니다.
@@ -39,24 +40,24 @@
 
 | 첫 화면 영역 | 시작 Y (px) |
 |---|---:|
-| `#meter-box` | 263 |
-| `#room-box` | 676 |
-| `#pick-box` | 943 |
-| `#listen-box` | 1285 |
-| `#share-box` | 1512 |
-| `#paste-box` | 1726 |
-| `#findings` | 1806 |
-| `#quotes` | 2636 |
-| `#sources` | 3212 |
+| `#meter-box` | 242 |
+| `#room-box` | 681 |
+| `#pick-box` | 867 |
+| `#listen-box` | 1195 |
+| `#share-box` | 1415 |
+| `#paste-box` | 2002 |
+| `#findings` | 2082 |
+| `#quotes` | 2911 |
+| `#sources` | 3547 |
 
 | 주소 | 길이(px) | 넘침(px) | 최소 대비 | 최소 글자(px) | 선정 컨트롤 최소 높이(px) |
 |---|---:|---:|---:|---:|---:|
-| `/` | 3728 | 0 | 5.90:1 | 12 | 44 |
-| `/listen/lg-dq203peca/` | 2456 | 0 | 6.15:1 | 12 | 44 |
-| `/listen/shinil-sdh-dy20t/` | 2469 | 0 | 5.90:1 | 12 | 44 |
-| `/listen/paseco-window-ac/` | 2469 | 0 | 6.15:1 | 12 | 44 |
-| `/q/home-air-best-humidity/` | 2626 | 0 | 8.31:1 | 13 | 68 |
-| `/q/home-appliances-major-best-dishwasher/` | 2390 | 0 | 8.31:1 | 13 | 68 |
+| `/` | 4071 | 0 | 5.90:1 | 12 | 44 |
+| `/listen/lg-dq203peca/` | 2701 | 0 | 6.15:1 | 12 | 44 |
+| `/listen/shinil-sdh-dy20t/` | 2753 | 0 | 5.90:1 | 12 | 44 |
+| `/listen/paseco-window-ac/` | 2753 | 0 | 6.15:1 | 12 | 44 |
+| `/q/home-air-best-humidity/` | 3058 | 0 | 8.31:1 | 13 | 44 |
+| `/q/home-appliances-major-best-dishwasher/` | 2816 | 0 | 8.31:1 | 13 | 44 |
 
 ## 쓴 GenRank.com API와 구현 흐름
 

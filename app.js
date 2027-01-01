@@ -138,6 +138,11 @@ function render(record = true) {
       $('#live-api-result').replaceChildren();
       $('#live-genrank-btn').disabled = false;
       $('#live-genrank-retry').hidden = true;
+      const pv = $('#live-verdict-pill');
+      if (pv) {
+        pv.dataset.state = 'idle';
+        pv.textContent = `저장 자료 · ${Array.isArray(data.weeks) ? data.weeks.length : 4}주 ${data.total ?? 144}건`;
+      }
     }
   }
   const liveUrlEl = $('#live-api-url');
@@ -173,10 +178,13 @@ function render(record = true) {
   }
   $('#evidence').textContent = selected.evidence_label;
   $('#evidence').href = selected.source_url;
+  const mq = $('#meter-q'), me = $('#meter-e');
+  if (mq) mq.href = `https://www.genrank.com/ko-kr/q/${selected.question_slug}`;
+  if (me) me.href = `https://www.genrank.com/ko-kr/e/${encodeURIComponent(selected.genrank_entity_slug)}`;
   $('#note').textContent = `취침 ${selected.sleep_db} dB · ${selected.sleep_db_note} / 최대 ${selected.max_db} dB · ${selected.max_db_note}`;
   const gm = $('#genrank-meta');
   if (gm) {
-    gm.textContent = `4주 질문 답 ${selected.genrank_total}건 중 브랜드 언급 ${selected.genrank_mentions}건 · 답 전체에 dB 미표기 ${selected.genrank_no_db}건 (`;
+    gm.textContent = `4주 질문 답 ${selected.genrank_total}건 중 브랜드 언급 ${selected.genrank_mentions}건 · 수집 본문에서 dB 숫자 미검출 ${selected.genrank_no_db}건 (`;
     const aq = document.createElement('a');
     aq.id = 'meta-q';
     aq.href = `https://www.genrank.com/ko-kr/q/${selected.question_slug}`;
@@ -480,6 +488,24 @@ async function fetchLiveGenRank() {
     }
     status.dataset.state = 'ok';
     status.textContent = `GenRank API 조회 완료 · 주차 ${latestWeek} · 수신 ${rows.length}건 / 분석 ${list.length}건 · 조용 표현 ${quietCount}건 중 dB 미표기 ${noDbCount}건`;
+    const pill = $('#live-verdict-pill');
+    if (pill) {
+      pill.dataset.state = 'ok';
+      pill.textContent = `API 실시간 반영 · ${latestWeek} · 조용 ${quietCount} 중 dB 누락 ${noDbCount}`;
+    }
+    const gmLive = $('#genrank-meta');
+    if (gmLive && selected?.question_slug) {
+      gmLive.textContent = `실시간 ${latestWeek} API 응답 ${list.length}건 중 조용 표현 ${quietCount}건 · dB 미표기 ${noDbCount}건 (`;
+      const aq = document.createElement('a');
+      aq.id = 'meta-q';
+      aq.href = `https://www.genrank.com/ko-kr/q/${selected.question_slug}`;
+      aq.textContent = '질문 ↗';
+      const ae = document.createElement('a');
+      ae.id = 'meta-e';
+      ae.href = `https://www.genrank.com/ko-kr/e/${encodeURIComponent(selected.genrank_entity_slug)}`;
+      ae.textContent = '브랜드 ↗';
+      gmLive.append(aq, ' · ', ae, ')');
+    }
 
     const head = document.createElement('strong');
     head.textContent = `${targetSlug} 실시간 분석 결과`;
@@ -517,6 +543,11 @@ async function fetchLiveGenRank() {
       : known
         ? `${err.message} 저장 자료로 계속 볼 수 있습니다.`
         : '브라우저 직접 호출이 차단(인증·CORS·네트워크)되었습니다. 저장 자료로 계속 볼 수 있으며, 주간 GitHub Actions가 서버에서 GenRank.com API v2를 호출해 갱신합니다.';
+    const pillErr = $('#live-verdict-pill');
+    if (pillErr) {
+      pillErr.dataset.state = 'error';
+      pillErr.textContent = '저장 자료 유지 · API 키 확인 필요';
+    }
     retryBtn.hidden = false;
   } finally {
     clearTimeout(slowTimer);
@@ -531,6 +562,11 @@ async function fetchLiveGenRank() {
 
 $('#live-genrank-btn')?.addEventListener('click', fetchLiveGenRank);
 $('#live-genrank-retry')?.addEventListener('click', fetchLiveGenRank);
+$('#hero-live-btn')?.addEventListener('click', () => {
+  $('#live-api-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  fetchLiveGenRank();
+});
+if (query.get('live') === '1') fetchLiveGenRank();
 
 if (!question) {
   for (const b of all('[data-room]')) b.onclick = () => { room = +b.dataset.room; render(); };

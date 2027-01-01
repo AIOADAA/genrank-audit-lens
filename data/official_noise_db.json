@@ -182,7 +182,7 @@
       "question_slug": "home-air-best-humidity",
       "genrank_entity_slug": "신일",
       "evidence_type": "kca_measured",
-      "evidence_label": "한국소비자원 시험 참고(최대 ≤50 dB)",
+      "evidence_label": "한국소비자원 시험 범위 참고(49~57 dB)",
       "sleep_db": 42,
       "sleep_db_note": "일반 최소 풍량 참고 대역",
       "max_db": 57,

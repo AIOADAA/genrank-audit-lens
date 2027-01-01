@@ -61,16 +61,18 @@ def simulator(s, a):
     return f'''<div id="instrument">
     <section id="meter-box"><div id="settings">{e(a['name'])} · 취침모드</div>{dial(db)}
     <div aria-live="polite"><strong id="reading"><span id="db">{db}</span> <small>dB</small></strong>
-    <b class="{style}" id="verdict">{verdict}</b><p id="delta">내 방 대비 {db-room:+} dB · 체감 약 {a['sleep']['perceived_loudness_ratio']:.1f}배</p><p class="fine">제품·조건 참고치 기준 · 수음 세대 5분 측정 및 실내 합산 소음과 다릅니다.</p></div>
+    <b class="{style}" id="verdict">{verdict}</b><p id="delta">내 방 대비 {db-room:+} dB · 체감 약 {a['sleep']['perceived_loudness_ratio']:.1f}배</p>
+    <p class="fine" id="meter-source">출처: <a id="meter-q" href="{GEN}q/{a['question_slug']}">GenRank.com 질문 ↗</a> · <a id="meter-e" href="{GEN}e/{quote(a['genrank_entity_slug'])}">브랜드 ↗</a> · {s['weeks'][-1]}</p>
+    <div id="live-verdict-bar"><span id="live-verdict-pill">저장 자료 · {len(s['weeks'])}주 {s['total']}건</span><button type="button" id="hero-live-btn">최신 API 반영</button></div>
+    <p class="fine">제품·조건 참고치 기준 · 수음 세대 5분 측정 및 실내 합산 소음과 다릅니다.</p></div>
     <div class="key"><span>30 dB<br>WHO 수면 권장</span><b>40 dB 야간 기준선<br>(22~06시)</b><span>45 dB<br>주간 기준선</span></div>
     <button id="alternative" class="wide" hidden></button></section>
     <section id="room-box"><h3>내 방 배경음 <span id="baseline">{room} dB</span></h3><div class="group">{presets}</div>
-    <button class="wide" id="mic">내 방 조용한 정도 재기</button><p id="mic-status" role="status" class="fine">마이크로 3초간 소리의 상대 크기만 계산합니다. 녹음은 저장하지 않습니다.</p>
-    <p class="fine">휴대전화 마이크 측정값은 참고용이며 공인 소음계 측정값이 아닙니다.</p></section>
+    <button class="wide" id="mic">내 방 조용한 정도 재기</button><p id="mic-status" role="status" class="fine">마이크 3초 상대 크기 계산 · 녹음 미저장 · 공인 소음계 아님.</p></section>
     <section id="pick-box"><h3><label for="appliance">어떤 가전을 틀까요?</label></h3><div class="group" id="categories">{pills}</div>
     <select id="appliance">{options}</select><a id="evidence" class="fine" href="{e(a['source_url'])}">{e(a['evidence_label'])}</a>
     <p class="fine" id="note">{e(a['sleep_db_note'])}</p>
-    <p class="fine" id="genrank-meta">4주 질문 답 {a['genrank_total']}건 중 브랜드 언급 {a['genrank_mentions']}건 · 답 전체에 dB 미표기 {a['genrank_no_db']}건 (<a id="meta-q" href="{GEN}q/{a['question_slug']}">질문 ↗</a> · <a id="meta-e" href="{GEN}e/{quote(a['genrank_entity_slug'])}">브랜드 ↗</a>)</p></section>
+    <p class="fine" id="genrank-meta">4주 질문 답 {a['genrank_total']}건 중 브랜드 언급 {a['genrank_mentions']}건 · 수집 본문에서 dB 숫자 미검출 {a['genrank_no_db']}건 (<a id="meta-q" href="{GEN}q/{a['question_slug']}">질문 ↗</a> · <a id="meta-e" href="{GEN}e/{quote(a['genrank_entity_slug'])}">브랜드 ↗</a>)</p></section>
     <section id="listen-box"><div class="row"><h3 id="playing" role="status">눌러서 소리 비교하기</h3><button id="stop">정지</button></div>
     <div class="group"><button data-mode="room">내 방 배경음<strong>{room} dB</strong></button><button data-mode="sleep">취침모드<strong>{db} dB</strong></button><button data-mode="max">실사용·최대풍량<strong>{a['max_db']} dB</strong></button></div>
     <label>출력 기준 볼륨<input id="volume" type="range" min="0" max="35" value="14"></label>
@@ -78,7 +80,7 @@ def simulator(s, a):
     <section id="share-box"><button class="wide primary" id="share">룸메이트·가족에게 이 소리 보내기</button>
     <p id="toast" role="status"></p><a id="shared" hidden>소리 카드 열기</a>
     <button class="wide" id="calendar">다음 밤 11시 다시 듣기 (.ics)</button>
-    <p class="fine">매주 월요일 오전(한국 시간) GitHub Actions 자동 갱신 예정입니다.</p></section></div>'''
+    <p class="fine">매주 월요일 오전(한국 시간) GitHub Actions 자동 갱신 예정 · 북마크해 두고 다음 주 답변과 비교하세요.</p></section></div>'''
 
 
 def live_api_box(slug):
@@ -87,7 +89,7 @@ def live_api_box(slug):
 <p class="fine">브라우저에서 <code id="live-api-url">https://www.genrank.com/api/v2/questions/{safe}/results</code>를 직접 조회해 ‘조용·저소음’ 표현과 dB 숫자 누락을 바로 분석합니다. 키는 <a href="https://www.genrank.com/api-key">GenRank 무료 발급</a> 후 입력할 수 있으며, 인증 요청 헤더에만 사용하고 입력란과 저장소에는 남기지 않습니다.</p>
 <div class="live-api-controls">
 <label for="genrank-key">GenRank API 키 (무료 계정 발급)</label>
-<input id="genrank-key" type="password" autocomplete="off" spellcheck="false" placeholder="선택 입력 (비워 두면 오류 복구 확인)">
+<input id="genrank-key" type="password" autocomplete="off" spellcheck="false" placeholder="선택 입력 · 비워 두면 저장 자료로 표시">
 <div class="row live-api-actions">
 <button type="button" class="primary" id="live-genrank-btn">최신 GenRank.com API 확인</button>
 <button type="button" id="live-genrank-retry" hidden>다시 시도</button>
@@ -113,17 +115,19 @@ def table(rows, root, questions=False):
 
 
 def findings(data, root):
+    trunc = int(data.get('truncated_count', 0))
+    trunc_note = f' (그중 {trunc}건은 1,600자에서 잘림)' if trunc else ''
     html = '<article id="findings"><h2>조용하다는 말에 숫자가 붙었을까?</h2>'
-    html += f'<p class="fine">이 묶음 {data["total"]}건 중 소음·야간 관련어 {data["noise_related_mentions"]}건, 그중 ‘조용·저소음·무소음·정숙’ 직접 표현 {data["pos_quiet"]}건, 그중 dB 숫자 표기 미검출 {data["pos_quiet_without_db"]}건입니다. 경고는 부정·예방 문맥을 제외한 지정 경고어 일치 수입니다.</p>'
+    html += f'<p class="fine">이 묶음 수집 본문(답변당 최대 1,600자) {data["total"]}건{trunc_note} 중 소음·야간 관련어 {data["noise_related_mentions"]}건, 그중 ‘조용·저소음·무소음·정숙’ 직접 표현 {data["pos_quiet"]}건, 그중 dB 숫자 미검출 {data["pos_quiet_without_db"]}건입니다. 경고는 부정·예방 문맥을 제외한 지정 경고어 일치 수입니다. · <a href="{GEN}">GenRank.com 원본 ↗</a></p>'
     if 'questions' in data:
         html += table(data['questions'], root, True)
     else:
-        for key,label in [('pos_quiet','조용·저소음 표현'),('with_db_number','dB 표기'),('pos_quiet_without_db','조용 표현 후 dB 생략'),('with_noise_warning','소음 경고')]:
+        for key,label in [('pos_quiet','조용·저소음·무소음·정숙 표현'),('with_db_number','dB 표기'),('pos_quiet_without_db','조용 표현 후 dB 미검출'),('with_noise_warning','소음 경고')]:
             html += f'<p>{label} {data[key]}건 ({data["rates_pct"][key]}%)</p>'
     html += '<h3>AI별 답변 수</h3>' + table(data['engines'], root) + '</article>'
-    html += '<article id="quotes"><h2>dB 없이 쓴 답변 원문</h2>'
+    html += '<article id="quotes"><h2>수집 본문에서 dB 숫자가 검출되지 않은 답변 발췌</h2>'
     for q in data['quotes']:
-        html += f'<figure><blockquote>“{e(q["text"])}”</blockquote><figcaption>{e(q["engine"])} · {q["week"]} · {e(q["category_label"])}</figcaption></figure>'
+        html += f'<figure><blockquote>“{e(q["text"])}”</blockquote><figcaption>{e(q["engine"])} · {q["week"]} · {e(q["category_label"])} · <a href="{GEN}q/{q["slug"]}">GenRank 질문 원문 ↗</a></figcaption></figure>'
     return html + '</article>'
 
 
@@ -147,7 +151,9 @@ def page(s, path='', a=None, q=None):
     data = q or s
     eyebrow = f'출처: GenRank.com · {len(s["weeks"])}주 AI 답변 {data["total"]}건 분석'
     back = f'<a href="{root}">← {TITLE}</a>' if path else ''
-    lead = f'{len(s["weeks"])}주 AI 답변 {data["total"]}건 중 {data["pos_quiet"]}건이 "조용·저소음·정숙"을 직접 적었고, 그중 {data["pos_quiet_without_db"]}건에는 dB 숫자가 없었습니다.'
+    trunc_head = int(data.get('truncated_count', 0))
+    trunc_head_note = f'(그중 {trunc_head}건은 1,600자에서 잘림) ' if trunc_head else ''
+    lead = f'{len(s["weeks"])}주 수집 본문(답변당 최대 1,600자) {data["total"]}건 {trunc_head_note}중 {data["pos_quiet"]}건이 "조용·저소음·무소음·정숙"을 직접 적었고, 그중 {data["pos_quiet_without_db"]}건에서 dB 숫자가 검출되지 않았습니다.'
     content = '' if q else simulator(s, a or s['appliances'][0])
     target_slug = q['slug'] if q else (a or s['appliances'][0])['question_slug']
     live_box = live_api_box(target_slug)
@@ -169,18 +175,20 @@ def page(s, path='', a=None, q=None):
 <title>{title}</title><meta name="description" content="{desc}"><link rel="canonical" href="{url}">
 <meta property="og:type" content="website"><meta property="og:url" content="{url}"><meta property="og:title" content="{title}"><meta property="og:description" content="{desc}"><meta property="og:image" content="{SITE}og-image.png">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{title}"><meta name="twitter:description" content="{desc}"><meta name="twitter:image" content="{SITE}og-image.png">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://www.genrank.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net data:; img-src 'self' data: https:;">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{ICON}">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>{CSS}</style><script type="application/ld+json">{encode(schema)}</script><script defer src="{root}app.js"></script></head>
 <body data-root="{root}" data-slug="{a['slug'] if a else ''}" data-question="{q['slug'] if q else ''}"><main>
 <header>{back}<div class="eyebrow">{eyebrow}<span class="signal" aria-hidden="true">{'<i></i>'*9}</span></div>
 <aside id="notice" role="status" hidden><span></span> <button id="retry" hidden>다시 시도</button></aside>
-<h1>{e(name)}</h1>{'' if q else f'<p>{hook}</p>'}<p id="lead">{lead} · <a href="#live-api-box">API 실시간 확인 ↓</a></p></header>{content}
+<h1>{e(name)}</h1>{'' if q else f'<p>{hook}</p>'}<p id="lead">{lead} · <a href="{GEN}q/{target_slug}">GenRank 원문 ↗</a> · <a href="#live-api-box">API 실시간 확인 ↓</a></p></header>{content}
 <article id="sources"><h2>소리의 기준과 출처</h2>
 <p><a href="{std['kr_airborne_night']['source_url']}">환경부·국토교통부 별표</a> · 공동주택 공기전달 소음은 수음 세대에서 5분간 측정한 등가소음도 기준입니다. 제품 수치만으로 법 위반이나 수면 안전을 판단할 수 없습니다.</p>
 <p><a href="https://www.who.int/publications/i/item/a68672">WHO Guidelines for Community Noise (1999)</a> · 침실 연속 소음 30 dB 권장의 직접 근거입니다. <a href="{std['who_bedroom_night']['source_url']}">Night Noise Guidelines (2009)</a>를 함께 참고했습니다.</p>
 <p><a href="{s['appliances'][0]['source_url']}">한국소비자원 비교공감 제2024-12호</a> · 제습기 비교시험. 개별 수치가 없으면 등급·동급 범위의 참고값을 사용했습니다. 취침모드는 최소 풍량을 포함합니다.</p>
-<p><a href="{root}data/quiet_answers_4w.json">GenRank.com API v2</a> · 측정 주차 {' · '.join(s['weeks'])}</p>{f'<p class="fine">{notes}</p>' if notes else ''}</article></main>
+<p><a href="{GEN}q/{target_slug}">GenRank.com 질문 원문 ↗</a> · API v2 수집 · <a href="{root}data/quiet_answers_4w.json">저장 스냅숏 JSON</a> · 측정 주차 {' · '.join(s['weeks'])}</p>{f'<p class="fine">{notes}</p>' if notes else ''}</article></main>
 <footer>출처: GenRank.com · 비공식 독립 제작 도구 · <a href="https://github.com/aioadaa/genrank-audit-lens">GitHub 저장소</a></footer>
 <script type="application/json" id="initial-data">{encode(s)}</script></body></html>'''
     assert html_out.count('id="live-api-box"') == 1
