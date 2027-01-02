@@ -206,6 +206,7 @@ function render(record = true) {
   }
   $('#playing').textContent = playing ? `${labels[mode]} · ${verdict}` : '눌러서 소리 비교하기';
   $('#playing').className = playing && style === 'over' ? 'hot' : '';
+  renderNightBoard();
   if (!record) return;
   $('#toast').textContent = '';
   $('#shared').hidden = true;
@@ -394,7 +395,70 @@ async function refresh(simulate = false) {
     clearTimeout(timeout);
   }
 }
-async function fetchLiveGenRank() {
+function renderNightBoard() {
+  const passList = $('#pass-list');
+  const waitList = $('#wait-list');
+  if (!passList || !waitList) return;
+  const br = $('#board-room');
+  if (br) br.textContent = `${room} dB`;
+  const pass = data.appliances.filter(a => a.sleep_db <= data.standards.kr_airborne_night.db).sort((a, b) => a.sleep_db - b.sleep_db);
+  const wait = data.appliances.filter(a => a.sleep_db > data.standards.kr_airborne_night.db).sort((a, b) => b.sleep_db - a.sleep_db);
+  const pc = $('#pass-count'), wc = $('#wait-count');
+  if (pc) pc.textContent = `${pass.length}종`;
+  if (wc) wc.textContent = `${wait.length}종`;
+  const makeItem = (a, isWait) => {
+    const row = document.createElement('div');
+    row.className = 'night-item';
+    const top = document.createElement('div');
+    top.className = 'night-item-top';
+    const nm = document.createElement('a');
+    nm.href = new URL(`listen/${a.slug}/`, base).href;
+    nm.textContent = a.name;
+    const val = document.createElement('strong');
+    const diff = a.sleep_db - room;
+    val.textContent = `${a.sleep_db} dB (${diff > 0 ? '+' : ''}${diff})`;
+    top.append(nm, val);
+    const meta = document.createElement('small');
+    meta.textContent = `최대 ${a.max_db} dB · GenRank dB 미검출 ${a.genrank_no_db}/${a.genrank_mentions}`;
+    row.append(top, meta);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    if (isWait && a.sleep?.quieter) {
+      const alt = find(a.sleep.quieter);
+      if (alt) {
+        btn.textContent = `대안 듣기: ${alt.name.split(' ')[0]} ${alt.sleep_db} dB (-${a.sleep_db - alt.sleep_db} dB)`;
+        btn.onclick = () => choose(alt, 'sleep');
+        row.append(btn);
+        return row;
+      }
+    }
+    btn.textContent = `${a.sleep_db} dB 소리 바로 듣기`;
+    btn.onclick = () => choose(a, 'sleep');
+    row.append(btn);
+    return row;
+  };
+  passList.replaceChildren(...pass.slice(0, 6).map(a => makeItem(a, false)));
+  waitList.replaceChildren(...wait.slice(0, 6).map(a => makeItem(a, true)));
+}
+
+function initReveal() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+  const targets = all('.reveal');
+  if (!targets.length) return;
+  document.documentElement.classList.add('has-reveal');
+  const io = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        io.unobserve(entry.target);
+      }
+    }
+  }, { threshold: 0.08 });
+  for (const el of targets) io.observe(el);
+}
+
+async function fetchLiveGenRank(opts = {}) {
+  const silent = opts && opts.silent === true;
   const btn = $('#live-genrank-btn');
   const retryBtn = $('#live-genrank-retry');
   const status = $('#live-api-status');
@@ -413,16 +477,18 @@ async function fetchLiveGenRank() {
   const userKey = (keyInput?.value || '').trim();
   if (keyInput) keyInput.value = '';
 
-  btn.disabled = true;
-  retryBtn.disabled = true;
-  retryBtn.hidden = true;
-  out.hidden = true;
-  out.replaceChildren();
-  status.dataset.state = 'loading';
-  status.textContent = 'GenRank.com API v2에서 최신 답변을 불러오는 중...';
+  if (!silent) {
+    btn.disabled = true;
+    retryBtn.disabled = true;
+    retryBtn.hidden = true;
+    out.hidden = true;
+    out.replaceChildren();
+    status.dataset.state = 'loading';
+    status.textContent = 'GenRank.com API v2에서 최신 답변을 불러오는 중...';
+  }
 
   const slowTimer = setTimeout(() => {
-    if (!current()) return;
+    if (!current() || silent) return;
     status.dataset.state = 'slow';
     status.textContent = '응답이 늦습니다. 저장된 4주 자료를 먼저 이용하세요.';
   }, 2500);
@@ -536,6 +602,14 @@ async function fetchLiveGenRank() {
     out.hidden = false;
   } catch (err) {
     if (!current()) return;
+    if (silent) {
+      const pillIdle = $('#live-verdict-pill');
+      if (pillIdle) {
+        pillIdle.dataset.state = 'idle';
+        pillIdle.textContent = `GenRank API v2 4주 수집분 · 키 입력 시 재조회`;
+      }
+      return;
+    }
     status.dataset.state = 'error';
     const known = /^(API |GenRank API|요청 )/.test(err?.message || '');
     status.textContent = timedOut
@@ -560,13 +634,15 @@ async function fetchLiveGenRank() {
   }
 }
 
-$('#live-genrank-btn')?.addEventListener('click', fetchLiveGenRank);
-$('#live-genrank-retry')?.addEventListener('click', fetchLiveGenRank);
+$('#live-genrank-btn')?.addEventListener('click', () => fetchLiveGenRank());
+$('#live-genrank-retry')?.addEventListener('click', () => fetchLiveGenRank());
 $('#hero-live-btn')?.addEventListener('click', () => {
   $('#live-api-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   fetchLiveGenRank();
 });
+initReveal();
 if (query.get('live') === '1') fetchLiveGenRank();
+else if (!question) fetchLiveGenRank({ silent: true });
 
 if (!question) {
   for (const b of all('[data-room]')) b.onclick = () => { room = +b.dataset.room; render(); };

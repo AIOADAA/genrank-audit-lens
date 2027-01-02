@@ -50,6 +50,34 @@ def verdict_for(db):
     return 'safe', '30 dB 이하 · 수면 권장선 안'
 
 
+def night_board(s):
+    rows = sorted(s['appliances'], key=lambda b: b['max_db'] - b['sleep_db'], reverse=True)[:5]
+    bars = ''
+    for b in rows:
+        gap = b['max_db'] - b['sleep_db']
+        ratio = round(2 ** (gap / 10), 1)
+        pct = min(100, round(gap / 30 * 100))
+        bars += (
+            f'<div class="gap-row">'
+            f'<div class="gap-head"><a href="./listen/{b["slug"]}/">{e(b["name"])}</a>'
+            f'<strong>{b["sleep_db"]}→{b["max_db"]} dB (+{gap} · {ratio}배)</strong></div>'
+            f'<div class="gap-track"><i style="width:{pct}%"></i></div>'
+            f'<small>취침↔최대 · GenRank 질문 언급 {b["genrank_mentions"]}건 중 dB 미검출 {b["genrank_no_db"]}건</small>'
+            f'</div>'
+        )
+    return f'''<article id="night-board" class="reveal">
+<h2>밤 11시 통과 가전 vs 아침까지 미룰 가전</h2>
+<p class="fine">내 방 배경음(<strong id="board-room">{s["reference_db"]} dB</strong>)과 취침모드 참고치 기준 40 dB 야간선으로 자동 분류합니다. 누르면 바로 비교음으로 넘어갑니다.</p>
+<div class="night-cols">
+  <div class="night-col pass"><h3>40 dB 이하 · 밤 11시 통과 <span id="pass-count"></span></h3><div id="pass-list"></div></div>
+  <div class="night-col wait"><h3>40 dB 초과 · 아침 권장 <span id="wait-count"></span></h3><div id="wait-list"></div></div>
+</div>
+<h3 class="gap-title">취침모드 vs 실사용 최대풍량 소음 격차 TOP 5</h3>
+<p class="fine">AI가 “저소음”으로 취침모드 숫자만 말해도 실제 최대풍량에서는 체감 소리가 몇 배나 커질 수 있습니다.</p>
+<div id="gap-list">{bars}</div>
+</article>'''
+
+
 def simulator(s, a):
     db = a['sleep_db']
     room = s['reference_db']
@@ -59,6 +87,10 @@ def simulator(s, a):
     pills = ''.join(f'<button data-category="{k}" aria-pressed="{str(k=="all").lower()}">{v}</button>' for k,v in cats.items())
     options = ''.join(f'<option value="{b["slug"]}" {"selected" if b==a else ""}>{e(b["name"])}</option>' for b in s['appliances'])
     return f'''<div id="instrument">
+    <section id="pick-box"><h3><label for="appliance">어떤 가전을 틀까요?</label></h3><div class="group" id="categories">{pills}</div>
+    <select id="appliance">{options}</select><a id="evidence" class="fine" href="{e(a['source_url'])}">{e(a['evidence_label'])}</a>
+    <p class="fine" id="note">{e(a['sleep_db_note'])}</p>
+    <p class="fine" id="genrank-meta">4주 질문 답 {a['genrank_total']}건 중 브랜드 언급 {a['genrank_mentions']}건 · 수집 본문에서 dB 숫자 미검출 {a['genrank_no_db']}건 (<a id="meta-q" href="{GEN}q/{a['question_slug']}">질문 ↗</a> · <a id="meta-e" href="{GEN}e/{quote(a['genrank_entity_slug'])}">브랜드 ↗</a>)</p></section>
     <section id="meter-box"><div id="settings">{e(a['name'])} · 취침모드</div>{dial(db)}
     <div aria-live="polite"><strong id="reading"><span id="db">{db}</span> <small>dB</small></strong>
     <b class="{style}" id="verdict">{verdict}</b><p id="delta">내 방 대비 {db-room:+} dB · 체감 약 {a['sleep']['perceived_loudness_ratio']:.1f}배</p>
@@ -67,16 +99,12 @@ def simulator(s, a):
     <p class="fine">제품·조건 참고치 기준 · 수음 세대 5분 측정 및 실내 합산 소음과 다릅니다.</p></div>
     <div class="key"><span>30 dB<br>WHO 수면 권장</span><b>40 dB 야간 기준선<br>(22~06시)</b><span>45 dB<br>주간 기준선</span></div>
     <button id="alternative" class="wide" hidden></button></section>
-    <section id="room-box"><h3>내 방 배경음 <span id="baseline">{room} dB</span></h3><div class="group">{presets}</div>
-    <button class="wide" id="mic">내 방 조용한 정도 재기</button><p id="mic-status" role="status" class="fine">마이크 3초 상대 크기 계산 · 녹음 미저장 · 공인 소음계 아님.</p></section>
-    <section id="pick-box"><h3><label for="appliance">어떤 가전을 틀까요?</label></h3><div class="group" id="categories">{pills}</div>
-    <select id="appliance">{options}</select><a id="evidence" class="fine" href="{e(a['source_url'])}">{e(a['evidence_label'])}</a>
-    <p class="fine" id="note">{e(a['sleep_db_note'])}</p>
-    <p class="fine" id="genrank-meta">4주 질문 답 {a['genrank_total']}건 중 브랜드 언급 {a['genrank_mentions']}건 · 수집 본문에서 dB 숫자 미검출 {a['genrank_no_db']}건 (<a id="meta-q" href="{GEN}q/{a['question_slug']}">질문 ↗</a> · <a id="meta-e" href="{GEN}e/{quote(a['genrank_entity_slug'])}">브랜드 ↗</a>)</p></section>
     <section id="listen-box"><div class="row"><h3 id="playing" role="status">눌러서 소리 비교하기</h3><button id="stop">정지</button></div>
     <div class="group"><button data-mode="room">내 방 배경음<strong>{room} dB</strong></button><button data-mode="sleep">취침모드<strong>{db} dB</strong></button><button data-mode="max">실사용·최대풍량<strong>{a['max_db']} dB</strong></button></div>
     <label>출력 기준 볼륨<input id="volume" type="range" min="0" max="35" value="14"></label>
     <p class="fine">체감 차이를 압축한 합성 예시음입니다. 번갈아 재생하며 실제 스피커 출력 음량에 따라 체감 크기는 달라질 수 있습니다.</p></section>
+    <section id="room-box"><h3>내 방 배경음 <span id="baseline">{room} dB</span></h3><div class="group">{presets}</div>
+    <button class="wide" id="mic">내 방 조용한 정도 재기</button><p id="mic-status" role="status" class="fine">마이크 3초 상대 크기 계산 · 녹음 미저장 · 공인 소음계 아님.</p></section>
     <section id="share-box"><button class="wide primary" id="share">룸메이트·가족에게 이 소리 보내기</button>
     <p id="toast" role="status"></p><a id="shared" hidden>소리 카드 열기</a>
     <button class="wide" id="calendar">다음 밤 11시 다시 듣기 (.ics)</button>
@@ -167,7 +195,7 @@ def page(s, path='', a=None, q=None):
                 content += f'<a class="link" href="../../listen/{b["slug"]}/">{e(b["name"])}<small>{b["sleep_db"]}~{b["max_db"]} dB · {e(b["evidence_label"])}</small></a>'
         content += '</article>'+live_box+findings(q,root)
     else:
-        content += live_box + PASTE + findings(s,root)
+        content += night_board(s) + live_box + PASTE + findings(s,root)
     std = s['standards']
     notes = '휴대전화 마이크 측정값은 참고용이며 공인 소음계 측정값이 아닙니다. 상대 음량을 모사한 합성음으로 실제 스피커 출력 음량에 따라 체감 크기는 달라질 수 있습니다.' if q else ''
     html_out = f'''<!doctype html>

@@ -84,15 +84,35 @@ blockquote{font-weight:600;font-size:18px;margin-bottom:6px}
 #live-api-result{margin-top:12px;padding:12px;background:var(--face);border:1px solid var(--rule);border-radius:8px;font-size:14px}
 #live-api-result p{margin-top:6px}
 #sources p,footer p,#matches p{margin-top:12px}
+.night-cols{display:grid;grid-template-columns:1fr;gap:12px;margin:14px 0 22px}
+.night-col{background:var(--face);border:1px solid var(--rule);border-radius:12px;padding:12px}
+.night-col.pass{border-top:4px solid var(--pine)}
+.night-col.wait{border-top:4px solid var(--red)}
+.night-col h3{display:flex;justify-content:space-between;align-items:center;font-size:15px;margin-bottom:8px}
+.night-item{display:flex;flex-direction:column;gap:4px;padding:9px 0;border-top:1px solid var(--rule);font-size:14px}
+.night-item-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.night-item small{font-size:12px;color:var(--muted)}
+.night-item button{min-height:44px;margin-top:4px;font-size:13px;padding:6px 10px}
+.gap-title{margin-top:18px}
+.gap-row{padding:10px 0;border-bottom:1px solid var(--rule)}
+.gap-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:700}
+.gap-track{height:8px;background:#E5E0D5;border-radius:99px;overflow:hidden;margin:6px 0 4px}
+.gap-track i{display:block;height:100%;background:var(--red);border-radius:99px}
+.has-reveal .reveal{opacity:0;transform:translateY(10px);transition:opacity .24s ease,transform .24s cubic-bezier(.22,.8,.3,1)}
+.has-reveal .reveal.is-visible{opacity:1;transform:translateY(0)}
 [hidden]{display:none!important}
-@media(min-width:600px){#categories{grid-template-columns:repeat(6,1fr)}#instrument>section{padding:22px 32px}.group button,table{font-size:16px}.key{font-size:15px}}
+@media(min-width:600px){#categories{grid-template-columns:repeat(6,1fr)}#instrument>section{padding:22px 32px}.group button,table{font-size:16px}.key{font-size:15px}.night-cols{grid-template-columns:1fr 1fr}}
 @media(max-width:360px){body{padding-inline:8px}#meter-dial{font-size:16px}.group button{font-size:12px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.has-reveal .reveal{opacity:1!important;transform:none!important}}
 </style><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","url":"https://aioadaa.github.io/genrank-audit-lens/","name":"밤 11시, 틀어도 되나?","inLanguage":"ko"}</script><script defer src="./app.js"></script></head>
 <body data-root="./" data-slug="" data-question=""><main>
 <header><div class="eyebrow">출처: GenRank.com · 4주 AI 답변 144건 분석<span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
 <aside id="notice" role="status" hidden><span></span> <button id="retry" hidden>다시 시도</button></aside>
 <h1>밤 11시, 틀어도 되나?</h1><p>밤 11시, 원룸·아기방에서 가전 결제 직전이나 처음 틀기 전에 엽니다. AI가 "조용하다"고 추천한 가전을 내 방 소음 위에 직접 들어 보세요.</p><p id="lead">4주 수집 본문(답변당 최대 1,600자) 144건 (그중 34건은 1,600자에서 잘림) 중 81건이 "조용·저소음·무소음·정숙"을 직접 적었고, 그중 60건에서 dB 숫자가 검출되지 않았습니다. · <a href="https://www.genrank.com/ko-kr/q/home-air-best-humidity">GenRank 원문 ↗</a> · <a href="#live-api-box">API 실시간 확인 ↓</a></p></header><div id="instrument">
+    <section id="pick-box"><h3><label for="appliance">어떤 가전을 틀까요?</label></h3><div class="group" id="categories"><button data-category="all" aria-pressed="true">전체</button><button data-category="dehumidifier" aria-pressed="false">제습기</button><button data-category="ac" aria-pressed="false">에어컨</button><button data-category="purifier" aria-pressed="false">공기청정기</button><button data-category="fan" aria-pressed="false">서큘레이터</button><button data-category="dishwasher" aria-pressed="false">식기세척기</button></div>
+    <select id="appliance"><option value="lg-dq203peca" selected>LG 휘센 제습기 DQ203PECA</option><option value="samsung-ay18cg7500ggd" >삼성 인버터 제습기 AY18CG7500GGD</option><option value="winix-dxje193-lmk" >위닉스 뽀송 제습기 DXJE193-LMK</option><option value="carrier-cdhm-c020luow" >캐리어 제습기 CDHM-C020LUOW</option><option value="cuckoo-dh-y1652fnw" >쿠쿠 인스퓨어 제습기 DH-Y1652FNW</option><option value="shinil-sdh-dy20t" >신일 제습기 SDH-DY20T</option><option value="paseco-window-ac" >파세코 인버터 창문형 에어컨</option><option value="samsung-windowfit" >삼성 비스포크 무풍 윈도우핏</option><option value="lg-whisen-window-ac" >LG 휘센 오브제컬렉션 창호형 에어컨</option><option value="portable-single-ac" >이동식 에어컨 (듀얼 인버터 대표군)</option><option value="studio-wall-inverter-ac" >원룸 벽걸이 인버터 에어컨 (무풍·미풍 대표군)</option><option value="lg-puricare-360" >LG 퓨리케어 공기청정기 360°</option><option value="samsung-bespoke-cube-air" >삼성 비스포크 큐브 Air</option><option value="winix-tower-zero" >위닉스 타워·제로 공기청정기</option><option value="shinil-bldc-circulator" >신일 BLDC 서큘레이터 (S10·S11 대표군)</option><option value="samsung-bespoke-dishwasher" >삼성 비스포크 식기세척기</option><option value="lg-dios-dishwasher" >LG 디오스 오브제 식기세척기</option></select><a id="evidence" class="fine" href="https://www.consumer.go.kr/user/ftc/consumer/cnsmrBBS/79/selectInfoCmprDetail.do">한국소비자원 시험 참고(최대 ≤50 dB)</a>
+    <p class="fine" id="note">최소 풍량 상대적 우수군(수치 범위 참고)</p>
+    <p class="fine" id="genrank-meta">4주 질문 답 24건 중 브랜드 언급 24건 · 수집 본문에서 dB 숫자 미검출 20건 (<a id="meta-q" href="https://www.genrank.com/ko-kr/q/home-air-best-humidity">질문 ↗</a> · <a id="meta-e" href="https://www.genrank.com/ko-kr/e/lg-%ED%9C%98%EC%84%BC">브랜드 ↗</a>)</p></section>
     <section id="meter-box"><div id="settings">LG 휘센 제습기 DQ203PECA · 취침모드</div><svg id="meter-dial" viewBox="0 0 320 170" role="img" aria-label="15~65 dB 소음 눈금" text-anchor="middle" dominant-baseline="central">
     <path d="M12 157A148 148 0 0 1 308 157" fill="none" stroke="#D6CFC2" stroke-width="3"/>
     <path d="M160 9A148 148 0 0 1 308 157" fill="none" stroke="#B91C1C" stroke-width="3"/>
@@ -105,20 +125,26 @@ blockquote{font-weight:600;font-size:18px;margin-bottom:6px}
     <p class="fine">제품·조건 참고치 기준 · 수음 세대 5분 측정 및 실내 합산 소음과 다릅니다.</p></div>
     <div class="key"><span>30 dB<br>WHO 수면 권장</span><b>40 dB 야간 기준선<br>(22~06시)</b><span>45 dB<br>주간 기준선</span></div>
     <button id="alternative" class="wide" hidden></button></section>
-    <section id="room-box"><h3>내 방 배경음 <span id="baseline">30 dB</span></h3><div class="group"><button data-room="26" aria-pressed="false">아기방<strong>26 dB</strong></button><button data-room="30" aria-pressed="true">밤 11시 원룸<strong>30 dB</strong></button><button data-room="38" aria-pressed="false">도로변 거실<strong>38 dB</strong></button></div>
-    <button class="wide" id="mic">내 방 조용한 정도 재기</button><p id="mic-status" role="status" class="fine">마이크 3초 상대 크기 계산 · 녹음 미저장 · 공인 소음계 아님.</p></section>
-    <section id="pick-box"><h3><label for="appliance">어떤 가전을 틀까요?</label></h3><div class="group" id="categories"><button data-category="all" aria-pressed="true">전체</button><button data-category="dehumidifier" aria-pressed="false">제습기</button><button data-category="ac" aria-pressed="false">에어컨</button><button data-category="purifier" aria-pressed="false">공기청정기</button><button data-category="fan" aria-pressed="false">서큘레이터</button><button data-category="dishwasher" aria-pressed="false">식기세척기</button></div>
-    <select id="appliance"><option value="lg-dq203peca" selected>LG 휘센 제습기 DQ203PECA</option><option value="samsung-ay18cg7500ggd" >삼성 인버터 제습기 AY18CG7500GGD</option><option value="winix-dxje193-lmk" >위닉스 뽀송 제습기 DXJE193-LMK</option><option value="carrier-cdhm-c020luow" >캐리어 제습기 CDHM-C020LUOW</option><option value="cuckoo-dh-y1652fnw" >쿠쿠 인스퓨어 제습기 DH-Y1652FNW</option><option value="shinil-sdh-dy20t" >신일 제습기 SDH-DY20T</option><option value="paseco-window-ac" >파세코 인버터 창문형 에어컨</option><option value="samsung-windowfit" >삼성 비스포크 무풍 윈도우핏</option><option value="lg-whisen-window-ac" >LG 휘센 오브제컬렉션 창호형 에어컨</option><option value="portable-single-ac" >이동식 에어컨 (듀얼 인버터 대표군)</option><option value="studio-wall-inverter-ac" >원룸 벽걸이 인버터 에어컨 (무풍·미풍 대표군)</option><option value="lg-puricare-360" >LG 퓨리케어 공기청정기 360°</option><option value="samsung-bespoke-cube-air" >삼성 비스포크 큐브 Air</option><option value="winix-tower-zero" >위닉스 타워·제로 공기청정기</option><option value="shinil-bldc-circulator" >신일 BLDC 서큘레이터 (S10·S11 대표군)</option><option value="samsung-bespoke-dishwasher" >삼성 비스포크 식기세척기</option><option value="lg-dios-dishwasher" >LG 디오스 오브제 식기세척기</option></select><a id="evidence" class="fine" href="https://www.consumer.go.kr/user/ftc/consumer/cnsmrBBS/79/selectInfoCmprDetail.do">한국소비자원 시험 참고(최대 ≤50 dB)</a>
-    <p class="fine" id="note">최소 풍량 상대적 우수군(수치 범위 참고)</p>
-    <p class="fine" id="genrank-meta">4주 질문 답 24건 중 브랜드 언급 24건 · 수집 본문에서 dB 숫자 미검출 20건 (<a id="meta-q" href="https://www.genrank.com/ko-kr/q/home-air-best-humidity">질문 ↗</a> · <a id="meta-e" href="https://www.genrank.com/ko-kr/e/lg-%ED%9C%98%EC%84%BC">브랜드 ↗</a>)</p></section>
     <section id="listen-box"><div class="row"><h3 id="playing" role="status">눌러서 소리 비교하기</h3><button id="stop">정지</button></div>
     <div class="group"><button data-mode="room">내 방 배경음<strong>30 dB</strong></button><button data-mode="sleep">취침모드<strong>36 dB</strong></button><button data-mode="max">실사용·최대풍량<strong>50 dB</strong></button></div>
     <label>출력 기준 볼륨<input id="volume" type="range" min="0" max="35" value="14"></label>
     <p class="fine">체감 차이를 압축한 합성 예시음입니다. 번갈아 재생하며 실제 스피커 출력 음량에 따라 체감 크기는 달라질 수 있습니다.</p></section>
+    <section id="room-box"><h3>내 방 배경음 <span id="baseline">30 dB</span></h3><div class="group"><button data-room="26" aria-pressed="false">아기방<strong>26 dB</strong></button><button data-room="30" aria-pressed="true">밤 11시 원룸<strong>30 dB</strong></button><button data-room="38" aria-pressed="false">도로변 거실<strong>38 dB</strong></button></div>
+    <button class="wide" id="mic">내 방 조용한 정도 재기</button><p id="mic-status" role="status" class="fine">마이크 3초 상대 크기 계산 · 녹음 미저장 · 공인 소음계 아님.</p></section>
     <section id="share-box"><button class="wide primary" id="share">룸메이트·가족에게 이 소리 보내기</button>
     <p id="toast" role="status"></p><a id="shared" hidden>소리 카드 열기</a>
     <button class="wide" id="calendar">다음 밤 11시 다시 듣기 (.ics)</button>
-    <p class="fine">매주 월요일 오전(한국 시간) GitHub Actions 자동 갱신 예정 · 북마크해 두고 다음 주 답변과 비교하세요.</p></section></div><article id="live-api-box"><h2>GenRank.com API 실시간 확인</h2>
+    <p class="fine">매주 월요일 오전(한국 시간) GitHub Actions 자동 갱신 예정 · 북마크해 두고 다음 주 답변과 비교하세요.</p></section></div><article id="night-board" class="reveal">
+<h2>밤 11시 통과 가전 vs 아침까지 미룰 가전</h2>
+<p class="fine">내 방 배경음(<strong id="board-room">30 dB</strong>)과 취침모드 참고치 기준 40 dB 야간선으로 자동 분류합니다. 누르면 바로 비교음으로 넘어갑니다.</p>
+<div class="night-cols">
+  <div class="night-col pass"><h3>40 dB 이하 · 밤 11시 통과 <span id="pass-count"></span></h3><div id="pass-list"></div></div>
+  <div class="night-col wait"><h3>40 dB 초과 · 아침 권장 <span id="wait-count"></span></h3><div id="wait-list"></div></div>
+</div>
+<h3 class="gap-title">취침모드 vs 실사용 최대풍량 소음 격차 TOP 5</h3>
+<p class="fine">AI가 “저소음”으로 취침모드 숫자만 말해도 실제 최대풍량에서는 체감 소리가 몇 배나 커질 수 있습니다.</p>
+<div id="gap-list"><div class="gap-row"><div class="gap-head"><a href="./listen/shinil-bldc-circulator/">신일 BLDC 서큘레이터 (S10·S11 대표군)</a><strong>19→61 dB (+42 · 18.4배)</strong></div><div class="gap-track"><i style="width:100%"></i></div><small>취침↔최대 · GenRank 질문 언급 23건 중 dB 미검출 18건</small></div><div class="gap-row"><div class="gap-head"><a href="./listen/samsung-bespoke-cube-air/">삼성 비스포크 큐브 Air</a><strong>24→55 dB (+31 · 8.6배)</strong></div><div class="gap-track"><i style="width:100%"></i></div><small>취침↔최대 · GenRank 질문 언급 15건 중 dB 미검출 14건</small></div><div class="gap-row"><div class="gap-head"><a href="./listen/lg-puricare-360/">LG 퓨리케어 공기청정기 360°</a><strong>23→53 dB (+30 · 8.0배)</strong></div><div class="gap-track"><i style="width:100%"></i></div><small>취침↔최대 · GenRank 질문 언급 14건 중 dB 미검출 11건</small></div><div class="gap-row"><div class="gap-head"><a href="./listen/winix-tower-zero/">위닉스 타워·제로 공기청정기</a><strong>28→57 dB (+29 · 7.5배)</strong></div><div class="gap-track"><i style="width:97%"></i></div><small>취침↔최대 · GenRank 질문 언급 19건 중 dB 미검출 15건</small></div><div class="gap-row"><div class="gap-head"><a href="./listen/studio-wall-inverter-ac/">원룸 벽걸이 인버터 에어컨 (무풍·미풍 대표군)</a><strong>23→42 dB (+19 · 3.7배)</strong></div><div class="gap-track"><i style="width:63%"></i></div><small>취침↔최대 · GenRank 질문 언급 24건 중 dB 미검출 20건</small></div></div>
+</article><article id="live-api-box"><h2>GenRank.com API 실시간 확인</h2>
 <p class="fine">브라우저에서 <code id="live-api-url">https://www.genrank.com/api/v2/questions/home-air-best-humidity/results</code>를 직접 조회해 ‘조용·저소음’ 표현과 dB 숫자 누락을 바로 분석합니다. 키는 <a href="https://www.genrank.com/api-key">GenRank 무료 발급</a> 후 입력할 수 있으며, 인증 요청 헤더에만 사용하고 입력란과 저장소에는 남기지 않습니다.</p>
 <div class="live-api-controls">
 <label for="genrank-key">GenRank API 키 (무료 계정 발급)</label>
